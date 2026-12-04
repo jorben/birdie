@@ -6,7 +6,7 @@
 
 ## 1. 结论
 
-**已定：Onevra**（2026-12-04，见 [architecture.md](architecture.md) D7）。
+**已定：Onevra**（2026-12-04，见 [architecture.md](architecture.md) D5）。
 
 选型理由： birdie 桌面端本质上是一个管理控制台，需要表格、图表、树、设置页、侧边栏布局。Onevra 都现成提供，Lobe MyGo 没有表格、图表和树。Onevra 的维护节奏（定期发版、测试多）也明显好于 Lobe MyGo（打不到 tag，11-16 之后没有提交）。
 Lobe MyGo 的优势是 Lobe UI 的视觉风格，以及表单、分页、可拖拽排序列表这些组件。不过前两项 Onevra 可以用 Settings 和虚拟化 Table 替代，拖拽排序 Onevra 的 List 也支持。
