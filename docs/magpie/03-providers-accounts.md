@@ -60,7 +60,7 @@
 
 ## 6. 迁移关注点
 
-> 以下是初版（2026-12-03）的判断。按架构 v11 重新评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
+> 以下是初版（2026-12-03）的判断。按当前架构评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
 
 - `Provider` 结构字段太多，大部分是针对单个厂商或单个用户需求加的开关，迁移时建议只保留“端点 + key + 协议 + fallback + 并发”这几项，其余做成扩展字段。
 - 订阅账号部分（尤其 Claude / ChatGPT / Copilot）跟各家私有协议和服务条款牵扯很深，magpie 自己也在把它们逐步挪到插件里，迁移时最好别带进核心。

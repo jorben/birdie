@@ -55,7 +55,7 @@ magpie 是一个**本地 LLM 网关加上 Agent 配置管理器**：
 | [07-privacy-usage-sessions.md](07-privacy-usage-sessions.md) | 隐私脱敏、用量与花费、预算、会话聚合、OTLP |
 | [08-ui-cli-ops.md](08-ui-cli-ops.md) | GUI / Web / TUI / CLI，更新、守护进程、同步备份、局域网 / mTLS / 远程 magpie |
 | [09-package-index.md](09-package-index.md) | `internal/` 全部包索引（按领域分组，附代码量与一句话说明） |
-| [10-migration-notes.md](10-migration-notes.md) | 迁移清单（按 birdie 架构 v11）：哪些移植、哪些参考改造、哪些舍弃，依赖切割点和里程碑顺序 |
+| [10-migration-notes.md](10-migration-notes.md) | 迁移清单（按 birdie 当前架构）：哪些移植、哪些参考改造、哪些舍弃，依赖切割点和里程碑顺序 |
 
 ## 本地获取源码
 

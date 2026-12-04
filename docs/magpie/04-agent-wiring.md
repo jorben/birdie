@@ -66,7 +66,7 @@ type Field struct {
 
 ## 6. 迁移关注点
 
-> 以下是初版（2026-12-03）的判断。按架构 v11 重新评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
+> 以下是初版（2026-12-03）的判断。按当前架构评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
 
 - Agent 数量多（约 95 个），每个都有各自的格式和版本差异。建议先只迁 Claude Code、Codex、Gemini CLI、OpenCode 等少数几个，把 `Agent`/`Field` 抽象和 stash / applied / drift 机制原样搬过来。
 - `agent` 依赖了 `gateway`（取地址和 token 规则），迁移时建议抽出一个很小的 `gatewayinfo` 接口，切断这个反向依赖。

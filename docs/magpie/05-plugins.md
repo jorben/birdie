@@ -67,7 +67,7 @@ magpie 里有**三套互相独立的“插件”**，名字相近，容易搞混
 
 ## 迁移关注点
 
-> 以下是初版（2026-12-03）的判断。按架构 v11 重新评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
+> 以下是初版（2026-12-03）的判断。按当前架构评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
 
 - **A 的 pluginrt 设计很干净**（约 1k 行，只依赖 appdir/beat/filelock/filememo），是 birdie 用来“控制复杂度”的现成骨架：核心保持最小，其余功能都挂到扩展点上。建议优先迁移。
 - B 依赖 Bun 和 OpenCode 插件生态，适合当作可选能力，第一期可以先不做。

@@ -61,7 +61,7 @@ CLI 改完配置文件后，通过信号或文件监听通知正在运行的网�
 
 ## 迁移关注点
 
-> 以下是初版（2026-12-03）的判断。按架构 v11 重新评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
+> 以下是初版（2026-12-03）的判断。按当前架构评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
 
 - GUI 体量大，而且和所有包耦合。建议 birdie 第一期只做 **CLI + 无头 serve**（也就是 magpie 的 `nogui` 形态），界面后补或另起。
 - 热更新、socket 交接、守护进程、同步、mTLS、OIDC、远程 magpie 都属于运维增强，可以后置。

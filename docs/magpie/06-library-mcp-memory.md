@@ -48,7 +48,7 @@ Agent 给用户做的页面（报告、图表、小应用），保存在本机�
 
 ## 迁移关注点
 
-> 以下是初版（2026-12-03）的判断。按架构 v11 重新评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
+> 以下是初版（2026-12-03）的判断。按当前架构评审后的结论以 [10-migration-notes.md](10-migration-notes.md) 为准。
 
 - 资料库本质上是“又一套 Agent 配置改写”，跟 `agent` 包结构相同、规模相当。建议在 Agent 接入稳定之后再考虑，或者只保留“MCP 服务器下发”这一项。
 - MCP Hub、记忆、Artifacts、Fast tools 都是增值功能，可以放进二期，或者干脆做成插件。
