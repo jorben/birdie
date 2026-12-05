@@ -81,3 +81,5 @@ Onevra 缺的（表单容器、分页）都能用现有控件拼出来。Lobe My
 已排进 M1，和 Daemon 的 W0–W3 并行做，见 [m1/01-plan.md](m1/01-plan.md) §11 的 W14。
 
 用 Onevra 做一个约 200 行的原型：侧边栏外壳 + provider 表格 + 用量图表 + 设置页，先接假数据，W3 完成后接上真实的管理 API。在 macOS、Windows、Linux 上各跑一遍，确认渲染、中文输入法和高 DPI 表现；同时验证 MyGo 提供的钥匙串读写、托盘，以及用户级服务（launchd、systemd `--user`、Windows 任务计划）的安装和启动。有不通过的项时，在 M2 开工前重新评估 D5。
+
+**结果（2026-12-06）**：D5 保留，M2 可以开工；详细结论和需要人工补的检查见 [m1/02-desktop-spike.md](m1/02-desktop-spike.md)。
