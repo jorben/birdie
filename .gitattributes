@@ -1,0 +1,2 @@
+# 所有平台签出的文本文件都用 LF：gofmt 和按行解析的测试都假定 LF
+* text=auto eol=lf

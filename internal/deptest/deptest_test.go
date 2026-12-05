@@ -20,8 +20,7 @@ func repoRoot(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for {
-		b, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-		if err == nil && strings.Contains(string(b), "module "+mainModule+"\n") {
+		if isMainModule(filepath.Join(dir, "go.mod")) {
 			return dir
 		}
 		parent := filepath.Dir(dir)
@@ -30,6 +29,21 @@ func repoRoot(t *testing.T) string {
 		}
 		dir = parent
 	}
+}
+
+// isMainModule 报告 path 是不是主 module 的 go.mod。逐行比较并去掉空白：
+// Windows 上签出的文件可能是 CRLF 换行。
+func isMainModule(path string) bool {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.TrimSpace(line) == "module "+mainModule {
+			return true
+		}
+	}
+	return false
 }
 
 // goList 在 dir 下执行 `go list -deps -json ./...`。
@@ -164,4 +178,14 @@ func containsSub(list []string, sub string) bool {
 		}
 	}
 	return false
+}
+
+func TestIsMainModuleCRLF(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "go.mod")
+	if err := os.WriteFile(p, []byte("module "+mainModule+"\r\n\r\ngo 1.27.3\r\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if !isMainModule(p) {
+		t.Error("CRLF 换行的 go.mod 没有被认出来")
+	}
 }
