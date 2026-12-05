@@ -533,7 +533,7 @@ docker build --target bin --output type=local,dest=./out \
   X-Birdie-Admin-Key: 3q9v…（随机 32 字节，base64url）
   ```
 
-- **保存（D17）**：Daemon 只保存哈希。`<data-dir>/admin-headers`（0600）每行一组：组名（通常是设备名）、header 名、值的哈希、创建时间。明文只在生成时出现一次：`birdied admin-header add/rotate` 的标准输出，或 `POST /api/v1/admin-headers` 的响应。明文不写进文件，也不写进日志（D16）。
+- **保存（D17）**：Daemon 只保存哈希。`<data-dir>/admin-headers`（0600）每行一组：组 id、组名（通常是设备名）、header 名、值的哈希、创建时间。组 id 是 `add` 时生成的随机值，之后不变，删掉后也不会再分配给别的组；API Key 的归属记的就是它（见下文“推理面”）。明文只在生成时出现一次：`birdied admin-header add/rotate` 的标准输出，或 `POST /api/v1/admin-headers` 的响应。明文不写进文件，也不写进日志（D16）。
 - **来源**：`admin-headers` 文件里的各组，加上部署者用 `--admin-header 'Name: value'` 或环境变量 `BIRDIE_ADMIN_HEADER` 传入的一组（明文由部署者自己保管，Daemon 不落盘）。header 名可以自定义，方便配合反向代理的已有约定，默认是 `X-Birdie-Admin-Key`。
 - **第一组怎么来**：Daemon 不自动生成，也不在日志里打印任何值。一组都没有时，管理面一律 401，启动日志提示“运行 `birdied admin-header add <设备名>` 生成第一组”。
   - 远端：部署者在服务器上执行 `birdied admin-header add laptop`（容器里是 `docker compose exec birdied birdied admin-header add laptop`），把输出的 header 名和值填进桌面端；或者直接用 `--admin-header` / 环境变量。
@@ -543,8 +543,8 @@ docker build --target bin --output type=local,dest=./out \
 - **多组和撤销（D17）**：新设备的那一组可以用 `birdied admin-header add <name>` 生成，也可以由已接入的桌面端调用 `POST /api/v1/admin-headers` 生成后交给新设备。删掉一组（`remove`）就撤销了对应设备，其他设备不受影响。
 - **连带吊销 API Key**：删掉一组只撤销了这台设备对管理面的访问；它签发的 API Key 还写在那台电脑的 Agent 配置里，仍然能调用推理面。设备丢失时这些 key 也应该失效，所以 `remove` 可以带上选项（`birdied admin-header remove <name> --revoke-keys`，或 `DELETE /api/v1/admin-headers/{name}?revokeKeys=true`），把 `owner` 是这一组的 key 全部吊销，结果里列出被吊销的 key。默认不带：设备只是换掉、Agent 还要继续用时，key 应该保留。桌面端（M2）移除设备时列出这台设备签发的 key，并默认勾选“一起吊销”，因为移除设备最常见的原因是丢失。
   - 顺序是先吊销 key、再删这一组。两步各自是一次原子写；中途失败时重新执行同一条命令即可，已经吊销的不会重复处理。
-  - 不带选项删掉的组，它签发的 key 照常可用；`GET /api/v1/keys` 标出“签发设备已移除”，可以之后逐个吊销。以后再用同一个组名 `add`，新的一组会接管这些 key（`owner` 记的是组名），按名字清理旧 key 时也会清到它们。
-- **轮换**：`birdied admin-header rotate <name>` 只换这一组，旧值立即失效；桌面端收到 401 时提示用户更新。
+  - 不带选项删掉的组，它签发的 key 照常可用；`GET /api/v1/keys` 标出“签发设备已移除”，可以之后逐个吊销。以后再用同一个组名 `add`，得到的是一个新的组 id，不会接管这些 key（`owner` 记的是组 id，不是组名），按名字清理旧 key 时也清不到它们。所以同一台设备只是丢了管理 header 的值（例如桌面端重装、钥匙串被清掉）时，应该用 `rotate`，不要 `remove` 再 `add`。
+- **轮换**：`birdied admin-header rotate <name>` 只换这一组的值，旧值立即失效；组 id 不变，所以这台设备签发的 API Key 归属不变，照常可用，以后也照常能按名字清理。桌面端收到 401 时提示用户更新。
 - 管理 header 只用于管理端口；推理端口不认它。
 
 **推理面：API Key（D18）**
@@ -552,7 +552,7 @@ docker build --target bin --output type=local,dest=./out \
 - API Key 由管理 API 签发（`POST /api/v1/keys`）、列出、吊销，Daemon 只保存哈希。每个 key 有名字，可以限定能用的模型。
 - 按各协议客户端的习惯，从这些位置读取：`Authorization: Bearer`（OpenAI、Claude Code 的 `ANTHROPIC_AUTH_TOKEN`）、`x-api-key`（Anthropic）、`x-goog-api-key` 或 `?key=`（Gemini）。
 - 本地实例也要求 API Key，没有 magpie 那种“loopback 免 key”的例外。
-- **归属**：每个 key 记录签发它的那组管理 header 的组名（`owner`），由 Daemon 从认证信息里取。组名在实例内唯一（`admin-header add` 遇到同名会报错），所以它就是设备标识；不用桌面端自报的设备名，因为两台电脑的设备名可能相同。界面和日志里 key 显示为 `<owner>/<name>`。几台设备共用同一组管理 header 时会被当成同一台设备，所以每台设备应该各用一组（D17）。
+- **归属**：每个 key 记录签发它的那组管理 header 的组 id（`owner`），由 Daemon 从认证信息里取。组 id 在实例内唯一且永不复用，所以它就是设备标识；不用桌面端自报的设备名，因为两台电脑的设备名可能相同；也不用组名，因为组被删掉后同名的组可以再建，新的一组不应该接管旧设备的 key。界面和日志里 key 显示为 `<组名>/<name>`，组名按 `owner` 现查；组已经删掉时显示为“已移除的设备”。几台设备共用同一组管理 header 时会被当成同一台设备，所以每台设备应该各用一组（D17）。
 - Agent 指向某个实例时，桌面端先签发一个名为 `<Agent>`（dev 构建是 `<Agent>-dev`）的 key，再写进 Agent 配置；断开或切换实例时吊销（§3.1）。
 - **清理旧 key 分两步**：`POST /api/v1/keys` 只签发，同一设备下允许暂时有同名的 key；新 key 写进 Agent 配置之后，桌面端调用 `DELETE /api/v1/keys?name=<name>&keep=<新 key 的 id>`，吊销本设备名下同名的其他 key。不在签发时顺手吊销，是因为 Agent 可能正用着那个旧 key，写配置失败时它必须还有效。桌面端重装、状态丢失后再接入同一个 Agent，旧 key 也在这一步清掉，不会留下孤儿 key。
 

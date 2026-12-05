@@ -200,13 +200,15 @@ birdie/
 **`admin-headers`**：每行一组，字段用制表符分隔，`#` 开头是注释。
 
 ```
-# name	header	sha256	createdAt
-laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
+# id	name	header	sha256	createdAt
+ah_7k3q9v2m	laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 ```
+
+组 id 是 `ah_` 加随机字符，`add` 时生成，`rotate` 时不变，组删掉后也不再分配，API Key 的 `owner` 记的就是它（§5.2）。组名用于命令行和界面，可以在删掉后重新使用。
 
 值是 32 字节随机数的 base64url，熵足够，所以直接用 SHA-256，不用慢哈希。
 
-**`keys.json`**：`id`、`owner`（签发它的那组管理 header 的组名，即设备，§5.2）、`name`（如 `claude-code`；界面和日志里显示为 `<owner>/<name>`，如 `laptop/claude-code`）、`prefix`（明文前 8 位，用于界面和日志）、`hash`、`models`（允许的模型，空表示全部）、`createdAt`。key 的格式是 `bk-` 加 43 个 base64url 字符。
+**`keys.json`**：`id`、`owner`（签发它的那组管理 header 的组 id，即设备，§5.2）、`name`（如 `claude-code`；界面和日志里显示为 `<组名>/<name>`，如 `laptop/claude-code`，组名按 `owner` 现查）、`prefix`（明文前 8 位，用于界面和日志）、`hash`、`models`（允许的模型，空表示全部）、`createdAt`。key 的格式是 `bk-` 加 43 个 base64url 字符。
 
 **`providers.json`**：见 §6.1。
 
@@ -257,17 +259,17 @@ laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 
 ### 5.1 管理 header（D17）
 
-- 来源：`admin-headers` 文件里的各组，加上 `--admin-header` / `BIRDIE_ADMIN_HEADER` 的一组（名字固定为 `env`）。
+- 来源：`admin-headers` 文件里的各组，加上 `--admin-header` / `BIRDIE_ADMIN_HEADER` 的一组（组名和组 id 都固定为 `env`，`admin-header add` 不能使用这个名字）。
 - 校验：遍历各组，header 名不区分大小写，值的哈希做常量时间比较，任意一组匹配即通过。不匹配一律 `401`，响应不说明原因。
 - 一组都没有时：管理面一律 `401`，启动日志提示运行 `birdied admin-header add <设备名>`。
-- 请求上下文里记下是哪一组通过的（组名），用于日志和“当前设备”的显示。
+- 请求上下文里记下是哪一组通过的（组 id 和组名）：组 id 用作签发 key 的 `owner`（§5.2），组名用于日志和“当前设备”的显示。
 - 日志、错误信息里只出现组名，不出现 header 的值（D16）。
 
 ### 5.2 API Key（D18）
 
 - 读取位置，按顺序：`Authorization: Bearer`、`x-api-key`、`x-goog-api-key`、查询参数 `key`。
 - 校验通过后，请求上下文里带上 key 的 id 和名字，用于用量记录和模型限制。
-- 归属：签发时 Daemon 把这次请求所用管理 header 的组名记为 key 的 `owner`（§5.1），不接受客户端自报。组名在实例内唯一，所以它就是设备标识；按名字清理旧 key（§8.2）只在同一个 `owner` 内进行，两台设备不会互相吊销对方的 key（architecture.md §4.3）。
+- 归属：签发时 Daemon 把这次请求所用管理 header 的组 id 记为 key 的 `owner`（§5.1、§4.4），不接受客户端自报。组 id 在实例内唯一且永不复用，所以它就是设备标识；不用组名，是因为组删掉后可以再建同名的组，新的一组不应该接管旧设备的 key。`rotate` 不改组 id，key 的归属不受影响。按名字清理旧 key（§8.2）只在同一个 `owner` 内进行，两台设备不会互相吊销对方的 key（architecture.md §4.3）。
 - 模型限制：按解析后的规范名检查（§7.2），不在 key 的 `models` 里时返回 `403`，错误形状按请求的协议。
 - 本地实例也要 key，没有 loopback 例外。
 - 日志和请求记录里去掉查询参数 `key`。
@@ -276,9 +278,9 @@ laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 
 | 命令 | 行为 |
 | --- | --- |
-| `birdied admin-header list` | 列出组名、header 名、创建时间，不显示值 |
+| `birdied admin-header list` | 列出组 id、组名、header 名、创建时间，不显示值 |
 | `birdied admin-header add <name> [--header <Name>]` | 生成一组，明文只输出到 stdout 这一次；同名已存在时报错 |
-| `birdied admin-header rotate <name>` | 只换这一组，旧值立即失效 |
+| `birdied admin-header rotate <name>` | 只换这一组的值，旧值立即失效；组 id 不变，这台设备签发的 key 照常可用。设备只是丢了值（桌面端重装、钥匙串被清掉）时用它，不要 `remove` 再 `add`：那样得到新的组 id，旧 key 清理不到 |
 | `birdied admin-header remove <name> [--revoke-keys]` | 删掉这一组；带 `--revoke-keys` 时先吊销 `owner` 是这一组的所有 API Key，再删这一组，并列出被吊销的 key（architecture.md §4.3）。默认不带，key 保留 |
 | `birdied plugins list` | 列出编进来的插件：id、模块路径、版本、校验和、确认状态 |
 | `birdied plugins confirm <module>@<version>` | 确认插件（D26）；模块或版本和二进制里的不一致时报错 |
@@ -496,15 +498,15 @@ IR 的推理 `Part` 带一个不透明字段：来源（上游协议、provider�
 
 | 资源 | 方法和路径 | 说明 |
 | --- | --- | --- |
-| 实例信息 | `GET /info` | `version`、`apiVersion`、`capabilities`、`instanceId`（来自 `instance.json`）、`hostname`、`inferenceURL`、`build`（`official` / `custom`）、`inferenceListen`（推理端口实际监听的地址；`inferenceURL` 为空时桌面端用它的端口拼预填值）、`plugins`（模块路径、版本、校验和，取自 BuildInfo）、当前请求用的管理 header 组名 |
+| 实例信息 | `GET /info` | `version`、`apiVersion`、`capabilities`、`instanceId`（来自 `instance.json`）、`hostname`、`inferenceURL`、`build`（`official` / `custom`）、`inferenceListen`（推理端口实际监听的地址；`inferenceURL` 为空时桌面端用它的端口拼预填值）、`plugins`（模块路径、版本、校验和，取自 BuildInfo）、当前请求用的管理 header 组 id 和组名（桌面端据此在 `GET /keys` 里认出自己签发的 key） |
 | 健康检查 | `GET /healthz`（不在 `/api/v1` 下） | 免认证，返回 `{"instanceId":"…","plane":"admin"}`，不含其他信息；推理端口上同样有（§7.1，D36） |
 | 事件 | `GET /events` | SSE，事件类型见 §8.3 |
-| 管理 header | `GET /admin-headers` | 组名、header 名、创建时间 |
-| | `POST /admin-headers` | `{name, header?}`，响应里返回明文，只这一次 |
+| 管理 header | `GET /admin-headers` | 组 id、组名、header 名、创建时间 |
+| | `POST /admin-headers` | `{name, header?}`，响应里返回组 id 和明文，明文只这一次 |
 | | `POST /admin-headers/{name}/rotate` | 响应里返回新明文 |
 | | `DELETE /admin-headers/{name}?revokeKeys=` | 不能删除当前请求自己用的那一组，避免把自己锁在外面。`revokeKeys=true` 时先吊销 `owner` 是这一组的所有 key，再删这一组，响应里返回被吊销的 key 的 id 和名字；中途失败时重试即可，已吊销的不会重复处理。不带时 key 保留，`GET /keys` 里标出 `ownerRemoved: true` |
-| API Key | `GET /keys` | 每个 key 带 `owner`；签发它的那一组已经被删掉时带 `ownerRemoved: true` |
-| | `POST /keys` | `{name, models?}`；Daemon 把这次请求所用管理 header 的组名记为 `owner`（§5.2）。只签发，不动已有的 key，同一 `owner` 下允许暂时有同名的；响应里返回 `id` 和明文，明文只这一次 |
+| API Key | `GET /keys` | 每个 key 带 `owner`（组 id）和 `ownerName`（按组 id 现查的组名）；签发它的那一组已经被删掉时 `ownerName` 为空，带 `ownerRemoved: true` |
+| | `POST /keys` | `{name, models?}`；Daemon 把这次请求所用管理 header 的组 id 记为 `owner`（§5.2）。只签发，不动已有的 key，同一 `owner` 下允许暂时有同名的；响应里返回 `id` 和明文，明文只这一次 |
 | | `DELETE /keys?name=&keep=` | 吊销当前 `owner` 名下、名字是 `name`、除 `keep`（一个 key id）以外的所有 key；幂等，返回被吊销的 id 列表。桌面端把新 key 写进 Agent 配置之后调用，清掉旧 key 和重装留下的孤儿 key（architecture.md §3.1、§4.3） |
 | | `DELETE /keys/{id}` | |
 | 预设 | `GET /presets` | |
@@ -632,7 +634,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | --- | --- | --- | --- | --- | --- |
 | W0 | 骨架与 CI | — | S | §3 的目录、`go.mod`、`go.work`、依赖规则测试、CI | 空骨架上 CI 全绿；故意加一条违规 import，依赖测试能报出来 |
 | W1 | 共享工具与存储 | W0 | M | `internal/x/*` 移植、`atomicfile`、`config`、`store`、`daemon.lock`、`instance.json` | 读失败不当作空的测试；Windows 上 rename 竞态测试通过 |
-| W2 | 认证 | W1 | S | `auth`：管理 header 和 API Key 的生成、哈希、校验，`admin-headers` 和 `keys.json` 的读写 | 单元测试：只存哈希、常量时间比较、header 名不区分大小写；key 记录 `owner`，按名字清理只吊销同一 `owner` 下除 `keep` 以外的 key；`keys.json`、`admin-headers` 读失败时只回退到 `lastgood` |
+| W2 | 认证 | W1 | S | `auth`：管理 header 和 API Key 的生成、哈希、校验，`admin-headers` 和 `keys.json` 的读写 | 单元测试：只存哈希、常量时间比较、header 名不区分大小写；key 的 `owner` 记组 id，按名字清理只吊销同一 `owner` 下除 `keep` 以外的 key；`rotate` 后归属不变；删掉一组再用同名 `add`，新的一组清理不到旧组的 key；`keys.json`、`admin-headers` 读失败时只回退到 `lastgood` |
 | W3 | 管理 API 框架、控制 socket、运维子命令、启停 | W2 | M | 两个 `http.Server`、控制 socket（§5.4）、`birdied admin-header` / `version`、启动和优雅退出（§4.5）、`runtime.json`、`--log-file` 和轮转、`/healthz`（两个端口）、`/info`、`/events`、`/admin-headers`、`/keys`、`pkg/api`、`pkg/client` | 新启动的 Daemon 上用 `birdied admin-header add` 生成第一组 header，立即可用；用 curl 完成管理 header 和 key 的全部操作；Daemon 没在运行、没有权限时子命令给出对应的错误和退出码；三个平台上控制 socket 都能用；SIGTERM 时进行中的流正常结束；`/healthz` 不带任何凭证也返回 `instanceId`；两台设备（两组管理 header）签发同名 key 后各自清理，互不影响；`admin-header remove --revoke-keys` 后，这台设备签发的 key 在推理面上立即返回 `401`，其他设备的 key 不受影响 |
 | W4 | Provider 与预设 | W3 | M | `provider`、预设、`/providers`、`/presets`、`/models`（先不带目录元数据）、测试连接、按 provider 的出站代理 | 用 curl 从预设添加 provider，自动拉到模型列表；修改 provider 时不带 `secret` 的 key 保留原值；给 provider 指定代理后请求经它发出，设为 `direct` 时不走环境变量里的代理 |
 | W5 | 推理面 G1–G3 | W4 | XL | 协议路由、模型名解析（含未列出的模型和裸模型名，§7.2）、IR（含推理状态的往返，§7.8）、四种协议的转换 | §7.4 G1–G3 的验收 + §7.5 的矩阵；裸模型名和列表里没有的 `<provider>/<model>` 都能路由 |
@@ -683,7 +685,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | --- | --- | --- | --- |
 | 8 | 模型名解析 | 已知 provider 前缀下未列出的模型直接透传；裸模型名只有一个 provider 提供时路由过去，多个提供时等同 `auto/<model>`（§7.2） | 厂商的模型列表不全、Agent 的后台请求带裸名，都不该得到 `404`；magpie 的 `resolveIn` 也是这样做的 |
 | 9 | 推理状态的往返 | IR 带不透明的推理状态，按“同协议透传 → 封装带回 → 暂存 → 降级”处理；测试矩阵加上多轮往返（§7.8、§7.5） | 它决定 IR 的形状，后补的成本最高；不带回时多轮工具调用会被上游拒绝 |
-| 10 | API Key 的归属和清理 | key 记录签发它的管理 header 组名（`owner`）；先签发，新配置写成功后再用 `DELETE /keys?name=&keep=` 清理同一设备下的同名旧 key，取代原来的 `replace: true`（§5.2、§8.2，architecture.md §3.1、§4.3） | 桌面端自报的设备名可能重复，两台设备会互相吊销；签发时就吊销旧 key，写配置失败时 Agent 手里的 key 已经失效 |
+| 10 | API Key 的归属和清理 | key 记录签发它的那组管理 header（`owner`，第 20 条改为记组 id）；先签发，新配置写成功后再用 `DELETE /keys?name=&keep=` 清理同一设备下的同名旧 key，取代原来的 `replace: true`（§5.2、§8.2，architecture.md §3.1、§4.3） | 桌面端自报的设备名可能重复，两台设备会互相吊销；签发时就吊销旧 key，写配置失败时 Agent 手里的 key 已经失效 |
 | 11 | 账号标识与重新授权 | `Credential` 带 `Subject`（插件填）和 `Account`（宿主填）；`POST /accounts/authorize` 可以带 `account`，`Subject` 对不上时返回 `account_mismatch`（§8.2、§9.1） | 原来 `needs-reauth` 的账号重新授权后是覆盖还是新建没有定义；`Do` 也不知道自己在为哪个账号工作 |
 | 12 | 按 provider 的出站代理 | Provider 加 `proxy` 字段：空、`direct` 或代理地址（§6.1） | 国内和海外厂商混用时只靠全局环境变量很难配；迁移清单本来就写了“provider 配置” |
 | 13 | 健康检查 | 两个端口都提供免认证的 `/healthz`，返回 `instanceId`（§7.1、§8.2，architecture.md D36）；监听通配地址且没设 `--public-url` 时 `inferenceURL` 为空（§4.1） | “401 就算连通”会把别的服务当成目标实例，然后把 key 写过去；`0.0.0.0` 不是能访问的地址 |
@@ -693,7 +695,8 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | 17 | 默认端口 | 改为 3525 / 3526，dev 构建 3535 / 3536（§4.1） | 原来的 3425 和 magpie 相同，迁移期两者并存会冲突 |
 | 18 | 桌面端技术验证 | 加工作包 W14，和 W0–W3 并行，列入完成标准（§1.1、§11） | 唯一的界面压在很新的 MyGo 和 Onevra 上，此前只编译过，没开过窗口 |
 | 19 | 删除管理 header 时连带吊销 API Key | `admin-header remove` 加 `--revoke-keys`，`DELETE /admin-headers/{name}` 加 `revokeKeys=true`；默认不吊销，先吊销 key 再删组（§5.3、§8.2，architecture.md §4.3） | 删掉一组只撤销了管理面的访问，丢失的设备上 Agent 配置里的 key 仍然能用；有了 `owner`，可以一次清掉 |
-| 20 | 其他 | Gemini 的 `countTokens`（§7.1、G6）；用量汇总读内存聚合，桶取 15 分钟（§4.4）；`secret.key` 丢失或解密失败时的行为（§4.4）；`keys.json`、`admin-headers` 只回退到 `lastgood`（§4.3）；数据目录放本地文件系统、Docker 镜像用环境变量指定数据目录和控制 socket（§4.3、§5.4） | — |
+| 20 | `owner` 记组 id | 管理 header 每组有随机的组 id，`add` 时生成，`rotate` 不变，不复用；key 的 `owner` 记组 id，界面按它现查组名（§4.4、§5.2、§8.2） | 记组名的话，删掉一组后再建同名的组会接管旧设备的 key，按名字清理时还会吊销它们 |
+| 21 | 其他 | Gemini 的 `countTokens`（§7.1、G6）；用量汇总读内存聚合，桶取 15 分钟（§4.4）；`secret.key` 丢失或解密失败时的行为（§4.4）；`keys.json`、`admin-headers` 只回退到 `lastgood`（§4.3）；数据目录放本地文件系统、Docker 镜像用环境变量指定数据目录和控制 socket（§4.3、§5.4） | — |
 
 ## 13. 风险
 
