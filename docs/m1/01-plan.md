@@ -578,7 +578,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | 授权地址 | `Authorize` 返回的 `url` 不是 `https://` 时按插件错误处理，不交给客户端（architecture.md §5.2） |
 | id 冲突 | 插件 id 和已有 provider 的 id 相同时（例如换了二进制后新编进来的插件），provider 照常服务；插件的账号停用，模型不列出，`GET /plugins` 和启动日志里报 `plugin_id_conflict`。用户把 provider 改名后，插件自动恢复 |
 | 凭证 | 由宿主保存（`accounts.json`，加密）；插件不自己落盘 |
-| 刷新 | 同一账号的 `Refresh` 串行执行（single-flight）；新凭证原子写盘之后才给后续请求用 |
+| 刷新 | 同一账号的 `Refresh` 串行执行（single-flight）；新凭证原子写盘之后才给后续请求用。刷新一旦发出，就不随触发它的请求取消：用独立的 context（有上限，例如 30 秒）等到回复并落盘。厂商每次刷新都轮换 refresh token 时，丢掉一次回复就只剩已经作废的旧 token，账号会掉线（magpie 的教训，见 [03-lessons.md](03-lessons.md)、[04-codex-signin-checklist.md](04-codex-signin-checklist.md)） |
 | 401 重试 | `Do` 返回 `ErrUnauthorized` 时刷新一次再重试，前提是还没向客户端写出响应 |
 | 进入路由 | 插件账号作为候选进入 §7.3 的同一条链路，享有回退、冷却、并发控制 |
 | 隔离 | 调用插件的每个入口都 `recover`；panic 记日志，把该账号标为 `error`，其他请求不受影响 |
@@ -642,7 +642,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | W7 | 路由组 | W6 | M | `group`、`auto/<model>`、`/groups` | 组和自动发现组都能路由 |
 | W8 | 模型目录 | W4 | M | `catalog`：models.dev 下载和缓存、内置兜底、`/models` 补上元数据 | 断网时用缓存或兜底列表，`/models` 不为空 |
 | W9 | 用量 | W5；计价要等 W8 | M | `usage` 账本（§4.4）、计价、`/usage/*`、SSE `usage` 事件 | 每次尝试一条记录；流式请求的 token 不为 0；花费按目录价格计算；探测请求不计费；按 `tz` 汇总正确（包括偏移半小时的时区）；汇总读内存聚合，不扫账本文件 |
-| W10 | 插件宿主 | W6 | L | `pkg/plugin` v0（先定插件协议，§9.1）、`account`、`/plugins`、`/accounts`、`birdied plugins` | 用测试专用的 `main` 引入假插件（§9.4），完成注册、确认（三种方式）、授权（`paste` 和 `device` 两种方式）、重新授权（`Subject` 相同时更新原账号，对不上时返回 `account_mismatch`）、请求、panic 隔离；未确认的插件没有被调用 `Factory`；非 `https://` 的授权地址被拒绝 |
+| W10 | 插件宿主 | W6 | L | `pkg/plugin` v0（先定插件协议，§9.1）、`account`、`/plugins`、`/accounts`、`birdied plugins` | 用测试专用的 `main` 引入假插件（§9.4），完成注册、确认（三种方式）、授权（`paste` 和 `device` 两种方式）、重新授权（`Subject` 相同时更新原账号，对不上时返回 `account_mismatch`）、请求、panic 隔离；触发刷新的请求中途取消时，刷新照样完成并落盘；未确认的插件没有被调用 `Factory`；非 `https://` 的授权地址被拒绝 |
 | W11 | 构建工具与发版流程 | W10 | M | `pkg/birdied.Main()`、`birdie-build`、发版检查（§9.4） | 用 `birdie-build` 编进假插件；`go version -m` 里能看到插件模块，纯净版里没有；本地联调模式能同时替换主 module 和 `pkg/plugin`；`GOWORK=off go build ./...` 通过 |
 | W12 | Codex 原型 | W11 | M | 私有仓库、登录方式核实笔记、接口问题清单 | M1 完成标准第 3 条 |
 | W13 | 收尾 | 全部 | M | e2e 全流程、子系统设计文档、`THIRD_PARTY_NOTICES`、M1 验收笔记 | §1.1 四条完成标准全部通过 |
