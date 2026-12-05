@@ -1,7 +1,7 @@
 # M1 实施计划：Daemon
 
 > 状态：已评审（2026-12-05），第二轮评审的修正已合入，可以开工。
-> 依据：[../architecture.md](../architecture.md)（决策编号 D1–D34 同该文 §0）、[../magpie/10-migration-notes.md](../magpie/10-migration-notes.md)（迁移清单）。本文只把 M1 细化到可以开工的程度，不改动架构结论；和架构文档冲突时以架构文档为准，并回头修正本文。
+> 依据：[../architecture.md](../architecture.md)（决策编号 D1–D35 同该文 §0）、[../magpie/10-migration-notes.md](../magpie/10-migration-notes.md)（迁移清单）。本文只把 M1 细化到可以开工的程度，不改动架构结论；和架构文档冲突时以架构文档为准，并回头修正本文。
 > 评审时确认的事项汇总在 §12。
 
 ## 1. 目标与范围
@@ -472,8 +472,8 @@ Go 标准库的路由通配符必须占满整个路径段，`{model}:generateCon
 | 插件 | `GET /plugins` | 每个编进来的插件：id、模块路径、版本、校验和、启用状态、确认状态、界面声明（`decl`，§9.1） |
 | | `PUT /plugins/{id}` | `{enabled?, confirm?: {module, version}}`；确认时模块和版本必须和正在运行的一致（D26） |
 | 订阅账号 | `GET /accounts` | 插件、显示名、状态（`ready` / `needs-reauth` / `error` …），不含凭证 |
-| | `POST /accounts/authorize` | `{plugin, method}`，返回 `{authId, url, mode, userCode?, loopback?, instructions}`（architecture.md §5.2） |
-| | `POST /accounts/authorize/{authId}/code` | 交回授权码；也接受用户粘贴的整个回调 URL（浏览器地址栏里的），由 Daemon 从中取出授权码。M1 没有桌面端监听本机回调，`loopback` 方式靠这个兜底 |
+| | `POST /accounts/authorize` | `{plugin, method}`，返回 `{authId, url, mode, userCode?, instructions}`，`mode` 是 `paste` 或 `device`（architecture.md §5.2、D35）。`device` 方式下 Daemon 在后台等待完成，结果经 SSE `account.changed` 推送，用 curl 时也可以查 `GET /accounts` |
+| | `POST /accounts/authorize/{authId}/paste` | `{input}`：用户粘贴的回调地址（浏览器地址栏里的整个 URL）或纯授权码，原样交给插件的 `Finish`；`state` 不匹配、授权码过期时返回明确的错误码 |
 | | `DELETE /accounts/authorize/{authId}` | 取消授权流程 |
 | | `PUT /accounts/{id}/settings` | 按插件声明的 schema 校验 |
 | | `DELETE /accounts/{id}` | |
@@ -502,9 +502,11 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 
 按 architecture.md §2.4 的接口草案实现：`Factory`、`Register`、`Host`、`Plugin`、可选接口 `Quoter`，统一的错误类型（`ErrUnauthorized`、需要重新授权、额度用完、厂商拒绝）。`SessionAware` 在 M1 不定义。
 
+**授权**：`Finish(ctx, authID, input)` 的 `input` 在 `paste` 方式下是用户粘贴的原文，在 `device` 方式下为空（插件在 `Finish` 里轮询厂商，直到完成、超时或 ctx 取消）。`pkg/plugin` 提供辅助函数：从回调地址或纯授权码里取出 `code` 并校验 `state`；统一错误里加上“厂商暂不接受设备码”，桌面端据此提示改用 `paste`。
+
 **插件的协议**：`Info` 里声明插件收发哪种协议（`chat` / `responses` / `anthropic` / `gemini` 之一）。网关把请求渲染成这种协议的请求体交给 `Do`，`Do` 返回的 `*http.Response` 也按这种协议解析，所以插件账号和普通 provider 共用 §7 的协议转换。例如 Codex 插件声明 `responses`。这是 W10 第一个要定下的接口点。
 
-`pkg/plugin/decl` 放界面声明类型：授权方式（`device` / `code` / `loopback`）、设置项 schema、`Quota`、`Progress`、错误码。
+`pkg/plugin/decl` 放界面声明类型：授权方式（`paste` / `device`，D35）、设置项 schema、`Quota`、`Progress`、错误码。
 
 `pkg/plugin/plugintest` 在 M1 只放一个最小骨架：假的厂商服务器，加“授权 → 列模型 → 一次流式请求”这一条用例，供 Codex 原型使用。完整的一致性测试在 M3。
 
@@ -545,8 +547,11 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 ### 9.5 Codex 插件原型（私有，不发布）
 
 - 独立的私有仓库，只依赖 `pkg/plugin`。
-- 只做 M1 完成标准需要的部分：新授权（优先实现设备码方式：M1 没有桌面端，设备码在 curl 下就能走通；`loopback` 方式靠粘贴回调 URL 兜底，§8.2）、列模型、一次对话（Responses 形状，流式）。刷新先做最简单的版本，用来验证宿主的串行刷新。
-- 开工前先核实 Codex 的登录方式：设备码登录的接口和参数、本机回调的端口和路径、token 的有效期和刷新方式。核实结果写进 `docs/m1/` 下的一份笔记，作为 M3 正式插件的输入。
+- 只做 M1 完成标准需要的部分：新授权（先实现 `paste`，再实现可选的 `device`，D35）、列模型、一次对话（Responses 形状，流式）。刷新先做最简单的版本，用来验证宿主的串行刷新。
+- 从 magpie 源码（`provider/signin.go`、`codex_device_signin.go`，快照 `d953890`）已经确认的登录方式：
+  - 浏览器登录：OAuth 授权码 + PKCE，授权地址 `https://auth.openai.com/oauth/authorize`，回调地址固定为 `http://localhost:1455/auth/callback`；用授权码换回 `id_token`、`access_token`、`refresh_token`。对应 `paste`。
+  - 设备码登录：`/api/accounts/deviceauth/usercode` 取用户码，轮询 `/api/accounts/deviceauth/token` 拿到授权码和 verifier，再换 token；用户码 15 分钟有效。对应 `device`。厂商可能暂停这种方式。
+- 开工时还要实测的：client id 和 scope 是否仍与 magpie 一致、设备码当前是否可用、token 的有效期、refresh token 是否每次刷新都会轮换。结果写进 `docs/m1/` 下的一份笔记，作为 M3 正式插件的输入。
 - 参考 magpie 的 `provider/codex_*.go`、`provider/signin*.go`、`gateway/codex_*.go`，去掉读 `~/.codex/auth.json` 等所有读本机凭证的代码（D20）。
 - **目的是检验接口**：把原型实现过程中发现的 `pkg/plugin` 接口问题记下来，在 M1 结束前改进接口。
 
@@ -578,7 +583,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | W7 | 路由组 | W6 | M | `group`、`auto/<model>`、`/groups` | 组和自动发现组都能路由 |
 | W8 | 模型目录 | W4 | M | `catalog`：models.dev 下载和缓存、内置兜底、`/models` 补上元数据 | 断网时用缓存或兜底列表，`/models` 不为空 |
 | W9 | 用量 | W5；计价要等 W8 | M | `usage` 账本（§4.4）、计价、`/usage/*`、SSE `usage` 事件 | 每次尝试一条记录；流式请求的 token 不为 0；花费按目录价格计算；探测请求不计费；按 `tz` 汇总正确 |
-| W10 | 插件宿主 | W6 | L | `pkg/plugin` v0（先定插件协议，§9.1）、`account`、`/plugins`、`/accounts`、`birdied plugins` | 用测试专用的 `main` 引入假插件（§9.4），完成注册、确认（三种方式）、授权（含粘贴回调 URL）、请求、panic 隔离 |
+| W10 | 插件宿主 | W6 | L | `pkg/plugin` v0（先定插件协议，§9.1）、`account`、`/plugins`、`/accounts`、`birdied plugins` | 用测试专用的 `main` 引入假插件（§9.4），完成注册、确认（三种方式）、授权（`paste` 和 `device` 两种方式）、请求、panic 隔离 |
 | W11 | 构建工具与发版流程 | W10 | M | `pkg/birdied.Main()`、`birdie-build`、发版检查（§9.4） | 用 `birdie-build` 编进假插件；`go version -m` 里能看到插件模块，纯净版里没有；本地联调模式能同时替换主 module 和 `pkg/plugin`；`GOWORK=off go build ./...` 通过 |
 | W12 | Codex 原型 | W11 | M | 私有仓库、登录方式核实笔记、接口问题清单 | M1 完成标准第 3 条 |
 | W13 | 收尾 | 全部 | M | e2e 全流程、子系统设计文档、`THIRD_PARTY_NOTICES`、M1 验收笔记 | §1.1 三条完成标准全部通过 |
@@ -610,13 +615,15 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | 4 | 用量账本的文件 | 按月分文件（`usage/2026-12.jsonl`），不用 magpie 的单个 `usage.jsonl`（§4.2） | 按月清理简单，汇总时只需读相关月份 |
 | 5 | 插件 id 和 provider id | 共用一个命名空间（§6.1、§7.2）；冲突时插件的账号停用并报 `plugin_id_conflict`，provider 改名后恢复（§9.2） | 两者都是模型名的前缀，必须唯一 |
 | 6 | 运维子命令怎么改数据 | 类似 docker CLI：只经本机控制 socket 请 Daemon 执行，从不自己改文件；Daemon 没在运行或没有权限时报对应的错误；`daemon.lock` 只用来保证一个数据目录只有一个 Daemon（§4.3、§5.4，architecture.md D34） | Daemon 是唯一的写入者，不需要监视文件，改动立即生效；控制 socket 靠文件权限授权，第一组管理 header 还不存在时也能用 |
+| 7 | 新授权的方式 | 只有 `paste`（粘贴回调地址或授权码）和可选的 `device`；桌面端不监听本机回调端口（§8.2、§9.1、§9.5，architecture.md D35） | 本地、远端、curl 一套流程；不和 Codex CLI 抢 1455 端口；设备码可能被厂商关闭，只能作补充 |
 
 ## 13. 风险
 
 | 风险 | 对策 |
 | --- | --- |
 | 协议转换的工作量失控（magpie 参考范围约 2.9 万行，大量厂商补丁） | 按 G1–G6 分步，每步都能单独验收；补丁只在遇到具体问题时加，并配测试 |
-| Codex 登录方式和预想的不一致，导致 `pkg/plugin` 的授权接口要改 | 尽早核实；`pkg/plugin` 在 v0 阶段本来就不承诺兼容 |
+| 厂商关掉设备码（magpie 遇到过 ChatGPT 暂停接受 Codex 的设备码） | `paste` 是必备方式，`device` 只是可选补充（D35）；关闭时返回统一错误，提示改用 `paste` |
+| Codex 的 OAuth 参数（client id、scope、回调地址）和 magpie 快照时不同 | W12 开工时先实测（§9.5）；`pkg/plugin` 在 v0 阶段本来就不承诺兼容 |
 | M1 定下的管理 API 不符合桌面端（M2）的实际需要 | `apiVersion` 在 M2 结束前保持 `0.x`（§8.4）；`pkg/client` 在 M1 就写好，桌面端开发时可以直接用并反馈问题 |
 | Windows 上的文件行为 | `steady`、`lastgood` 原样移植，CI 在 Windows 上跑测试 |
 | Windows 上的 AF_UNIX 控制 socket 和 Unix 上表现不一致 | W3 在 Windows CI 上测；不行就换命名管道，只影响 `internal/daemon/control` |

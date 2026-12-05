@@ -63,6 +63,7 @@
 | D32 | 本地 Daemon 升级不做监听 socket 交接，等没有进行中的请求再重启（§6.1） |
 | D33 | 桌面端的 bundle id：正式版 **`io.github.jorben.birdie`**，本地 dev 构建 **`io.github.jorben.birdie.dev`**。dev 构建管理一套**独立的本地 Daemon**，和正式版完全隔离；它签发的 API Key 名字后面加 `-dev`（§2.2、§3.1、§6.1） |
 | D34 | **Daemon 是数据目录唯一的写入者**：运维子命令类似 docker CLI，只经本机控制 socket（`<data-dir>/birdied.sock`，靠文件权限授权）请 Daemon 执行，从不自己改文件；Daemon 没在运行或没有权限时报对应的错误。Daemon 不监视文件（§2.3、§4.3） |
+| D35 | **新授权只有两种方式**：`paste`（用户把浏览器最后停留的回调地址或授权码粘贴到桌面端 / 管理面）和可选的 `device`（设备码）。OAuth 授权码类登录一律用 `paste`；**桌面端不监听任何本机回调端口**（§2.6、§5.2） |
 
 ## 1. 与 magpie 的区别
 
@@ -151,7 +152,7 @@
   - 发现本机装了哪些 Agent，显示版本；
   - Agent/Field 抽象，Connect / Pick / Drift / Disconnect，用 stash 和 applied 记录改动、断开时还原（移植自 magpie `internal/agent`，首批只接 Claude Code、Codex、Gemini CLI、OpenCode）；
   - 保格式编辑（移植自 magpie `internal/edit`）；
-  - 为任一实例发起订阅的新授权（唯一的接入方式，D20）：打开本机浏览器，把授权码转给 Daemon（§5.2）；
+  - 为任一实例发起订阅的新授权（唯一的接入方式，D20）：打开本机浏览器，把用户粘贴的回调地址或授权码转给 Daemon；设备码方式则显示用户码（§5.2）；
   - 桌面端不含任何插件专属代码，插件相关的界面都由插件声明的数据生成（§2.6）。
 - **桌面集成**：托盘、单实例、通知、自动更新、打包签名，都用 MyGo 自带的能力。
 - **bundle id（D33）**：正式版是 `io.github.jorben.birdie`，本地 dev 构建是 `io.github.jorben.birdie.dev`。两者是不同的应用，系统按 bundle id 区分单实例、钥匙串条目和应用设置，所以 dev 构建和正式版可以装在同一台机器上，互不覆盖。本地 Daemon 也各用一套（§6.1）。
@@ -214,7 +215,8 @@ type Host interface {
 type Plugin interface {
     Info() Info                                                      // 名称、版本、协议，以及给桌面端的界面声明（§2.6）
     Authorize(ctx context.Context, method string) (AuthStart, error) // 开始新授权（§5.2）
-    Finish(ctx context.Context, authID, code string) (Credential, error)
+    // input：paste 方式是用户粘贴的原文（回调地址或授权码）；device 方式为空，插件在里面轮询厂商直到完成或超时
+    Finish(ctx context.Context, authID, input string) (Credential, error)
     Refresh(ctx context.Context, c Credential) (Credential, error)
     Models(ctx context.Context, c Credential) ([]Model, error)
     Do(ctx context.Context, c Credential, req *Request) (*http.Response, error)
@@ -396,12 +398,12 @@ docker build --target bin --output type=local,dest=./out \
 
 **问题**：如果某个插件需要桌面端里有专门的代码（比如一个专属设置页，或者知道去哪里读本机 Agent 的登录），那用户就得连桌面端一起自己构建。而桌面端是 MyGo 原生 UI，编译后没法动态加载界面代码，构建和签名都比 Daemon 麻烦得多。
 
-**做法：桌面端完全不认识具体插件，插件需要的界面都用数据描述**，经 `GET /api/v1/plugins` 交给桌面端，由通用组件渲染。授权回调端口也由插件声明，桌面端没有任何厂商相关的硬编码。
+**做法：桌面端完全不认识具体插件，插件需要的界面都用数据描述**，经 `GET /api/v1/plugins` 交给桌面端，由通用组件渲染。桌面端不监听任何授权回调端口（D35），没有任何厂商相关的硬编码。
 
 | 插件的界面需求 | 插件声明什么 | 桌面端怎么处理 |
 | --- | --- | --- |
 | 基本信息 | 名称、描述、图标（SVG，限制大小）、仓库地址 | 插件页和 provider 列表里显示 |
-| 新授权 | 授权方式列表，每种是固定几类之一：`device`（设备码）、`code`（用户粘贴授权码）、`loopback`（浏览器跳回本机某端口，端口和路径由 `AuthStart` 给出）；加一段说明文字 | 三类各有一套通用流程（§5.2）。插件声明了桌面端不认识的类型时，提示“需要更新桌面端” |
+| 新授权 | 授权方式列表，每种是两类之一（D35）：`paste`（用户粘贴回调地址或授权码）、`device`（设备码，可选）；加一段说明文字 | 两类各有一套通用流程（§5.2）。插件声明了桌面端不认识的类型时，提示“需要更新桌面端” |
 | 账号设置 | 设置项的 schema：字段名、类型（字符串 / 数字 / 布尔 / 枚举 / 密文）、默认值、说明、校验范围 | 用 Onevra 的 Settings / 表单组件自动生成；值保存在 Daemon，密文字段只写不回显 |
 | 额度 | 统一的 `Quota` 结构（插件实现了可选接口 `Quoter` 才有）：若干窗口，每个窗口有名称、已用比例或数量、重置时间 | 通用的额度卡片和图表 |
 | 后台任务进度 | 账号状态 + 通用进度事件（标题、百分比、说明文字），经 SSE `plugin.progress` 推送 | 通用进度条；例如 Claude 插件下载 Claude Code（§5.5） |
@@ -443,7 +445,7 @@ docker build --target bin --output type=local,dest=./out \
 | --- | --- | --- |
 | provider、key、路由组、用量、插件、订阅账号 | Daemon | 本地和远端一样 |
 | Agent 发现、配置改写、漂移检测 | 桌面端 | 只针对桌面端所在的电脑 |
-| 订阅**新授权**的浏览器一侧 | 桌面端 | 打开浏览器、转交授权码；PKCE 和 token 都在 Daemon（§5.2） |
+| 订阅**新授权**的浏览器一侧 | 桌面端 | 打开浏览器、转交用户粘贴的回调地址或授权码、显示设备码；PKCE 和 token 都在 Daemon（§5.2） |
 | 订阅账号**使用**（刷新 token、发请求） | Daemon（经插件） | 接入之后 |
 | Agent 本地会话文件 | 桌面端（后续） | 网关侧的会话记录在 Daemon |
 | 本地模型（Ollama、LM Studio） | 模型所在机器 | 远端 Daemon 只能访问它自己网络里的模型 |
@@ -593,19 +595,22 @@ Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新�
 ```
 桌面端 POST /api/v1/accounts/authorize {plugin, method}
   → Daemon 调插件 Authorize()，PKCE verifier 留在 Daemon
-  → 返回 {authId, url, mode, userCode?, loopback?{port, path}, instructions}
+  → 返回 {authId, url, mode, userCode?, instructions}
   → 桌面端在本机浏览器打开 url，按 mode 走通用流程（§2.6）：
-       mode=device：桌面端显示 userCode；Daemon 轮询厂商，结果经 SSE 推给桌面端
-       mode=code：用户把浏览器里拿到的授权码交给桌面端
-                  → POST /api/v1/accounts/authorize/{authId}/code
-       mode=loopback：桌面端临时监听 127.0.0.1:{port}{path}，收到回调后
-                  → POST /api/v1/accounts/authorize/{authId}/code
-  → Daemon 调插件 Finish()，用授权码换 token，账号变成 ready
+       mode=paste：用户在浏览器里登录，把最后停留页面的地址（或页面显示的授权码）粘贴给桌面端
+                  → POST /api/v1/accounts/authorize/{authId}/paste {input}
+                  → Daemon 调插件 Finish(authId, input)
+       mode=device：桌面端显示 userCode；Daemon 在后台调插件 Finish(authId, "")，
+                  插件轮询厂商，结果经 SSE 推给桌面端
+  → 插件用授权码换 token，账号变成 ready
 ```
 
-- token 和 PKCE verifier 只存在于 Daemon，桌面端只经手一次性的授权码。
-- 厂商的回调地址固定为 `localhost` 时（例如 Codex CLI 的登录回调），浏览器跳回的是**桌面端这台电脑**的 localhost，所以插件用 `loopback` 方式并给出端口和路径：桌面端在授权期间临时监听，拿到授权码后转给 Daemon；端口被占用时退回“让用户粘贴地址栏里的 URL”。端口来自插件声明，桌面端没有任何厂商相关的硬编码。
-- 厂商提供设备码登录时优先用 `device`（Codex CLI 有设备码登录方式，M3 实现前核实细节）。
+- token 和 PKCE verifier 只存在于 Daemon，桌面端只经手一次性的授权码。单拿授权码没有 verifier 换不到 token，所以粘贴的内容即使泄露，风险也很低。
+- **OAuth 授权码类登录一律用 `paste`（D35）**。厂商的回调地址常常固定为 `localhost`（例如 Codex 的 `http://localhost:1455/auth/callback`，OpenAI 只允许这个端口），浏览器跳过去会显示“无法访问此网站”，但地址栏里已经带着 `code` 和 `state`。用户把整个地址粘贴回来即可，插件从中取出授权码并校验 `state`（`pkg/plugin` 提供解析回调地址的辅助函数）。粘贴框也接受纯授权码，适用于厂商页面直接显示授权码的情况。
+  - 好处：本地实例、远端实例、Docker、用 curl 调管理面都是同一套流程，浏览器在哪台电脑上都行；桌面端不监听任何端口，不会和正在 `codex login` 的 Codex CLI 抢 1455，也不会被插件指使去监听任意端口。
+  - 代价：用户要手动复制一次地址。桌面端的授权界面先说明“浏览器显示无法访问是正常的，复制地址栏的内容粘贴到这里”；授权码几分钟内过期，过期后重新发起。
+  - 不支持的情况：厂商页面用脚本把结果直接 POST 到本机端口、地址栏里什么也不留的登录方式。`pkg/plugin` 不提供这种方式。
+- **`device` 是可选的补充**：厂商支持设备码时，插件可以额外声明它，用户不用复制地址，在服务器场景下体验更好。厂商可能随时关掉设备码（magpie 就遇到过 ChatGPT 暂停接受 Codex 的设备码），此时插件返回统一错误，桌面端提示改用 `paste`。所以授权码类登录的插件必须提供 `paste`，不能只提供 `device`。
 - 同一个账号在不同实例上各授权一次，是互相独立的会话，不做跨实例判重。
 
 ### 5.3 桌面端不读取本机凭证（D20）
@@ -742,12 +747,12 @@ birdie-plugin-claude/       # 独立仓库，社区插件（M4）
 | --- | --- | --- |
 | M1 Daemon | `birdied`：推理面核心、**只支持 API Key 类 provider**、路由组、用量、管理 API v1（独立端口）、管理 header（多组）和 API Key 认证、运维子命令；`pkg/plugin` v0 独立模块（接口、Host、注册表）、`pkg/birdied.Main()`、`birdie-build` 构建工具；用一个私有的 Codex 插件原型校验 `pkg/plugin` 接口（不发布） | 手动配置 Agent 后能用；用 curl 加管理 header 能完成所有管理操作；`birdie-build` 能编进 Codex 插件原型，并完成新授权和一次对话 |
 | M2 桌面端 + 本地 | MyGo + Onevra 壳、`desktop/ui` 封装、主要页面、本地 Daemon 的安装和升级（端口冲突、`runtime.json`、管理 header 存钥匙串）、本地 Agent 管理（4 个 Agent）；Windows 和 Linux 实机检查 | 新用户只用桌面端就能完成安装、添加 provider、接入 Agent |
-| M3 多实例 + Codex | 多个远端实例的管理、Agent 在实例间切换（先选实例再选模型，API Key 签发与吊销）、Docker 镜像和 Caddy 部署示例文档；`birdie-plugin-codex` 独立仓库：新授权（本地和远端，含设备码 / 粘贴授权码 / 本机回调三种通用流程）；`plugintest` 一致性测试；插件的确认、启用和各处安全提示（§2.5）；桌面端识别自定义构建、本地实例的构建向导（D31）；实例的代理认证和推理地址覆盖（D12）；`build/Dockerfile`（镜像和任意平台二进制两种产出） | 一个桌面端同时管理本地和两个以上远端实例；不同 Agent 分别使用不同实例的模型；Codex 账号在本地和远端都完成新授权并正常对话；官方产物 `go version -m` 中没有任何插件模块；自定义构建的插件在所有者确认前不提供服务，三种确认方式都可用；有 Docker 的机器上能用构建向导升级带插件的本地实例 |
+| M3 多实例 + Codex | 多个远端实例的管理、Agent 在实例间切换（先选实例再选模型，API Key 签发与吊销）、Docker 镜像和 Caddy 部署示例文档；`birdie-plugin-codex` 独立仓库：新授权（本地和远端，含粘贴回调地址和可选的设备码两种通用流程，D35）；`plugintest` 一致性测试；插件的确认、启用和各处安全提示（§2.5）；桌面端识别自定义构建、本地实例的构建向导（D31）；实例的代理认证和推理地址覆盖（D12）；`build/Dockerfile`（镜像和任意平台二进制两种产出） | 一个桌面端同时管理本地和两个以上远端实例；不同 Agent 分别使用不同实例的模型；Codex 账号在本地和远端都完成新授权并正常对话；官方产物 `go version -m` 中没有任何插件模块；自定义构建的插件在所有者确认前不提供服务，三种确认方式都可用；有 Docker 的机器上能用构建向导升级带插件的本地实例 |
 | M4 Claude 与扩展 | `birdie-plugin-claude`（订阅桥，先做设计评估，确定 `SessionAware`）、`pkg/plugin` 发 v1、Claude Code 运行时；本地会话解析等按需推进 | Claude 账号在本地和远端都能接入并完成带工具调用的多轮任务 |
 
 ## 9. 待决策事项
 
-已决：D1–D34（见 §0）。
+已决：D1–D35（见 §0）。
 
 仍待决策：
 

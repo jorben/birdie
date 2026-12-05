@@ -105,7 +105,6 @@
 | **构建向导** | — | — | `internal/desktop/daemonctl` | — | 新写（D31）：检测 Docker；插件列表预填为当前实例的插件；展示安全提示后执行 `docker build --target bin`，用 `go version -m` 核对产物，再替换本地 `birdied`。没有 Docker 时给出可复制的命令 |
 | **卸载** | `internal/uninstall` | 576 | `internal/desktop` | 先还原所有 Agent，再删除自己的文件 | 只处理本机 Agent 和本地 Daemon |
 | **子进程** | `internal/proc` | 5,737 | `internal/desktop/localhost` | Windows 上运行命令不弹控制台窗口 | 只保留探测 Agent CLI 版本、执行 `birdied admin-header add`、构建向导运行 `docker build` 所需的最小部分；`disclaim_darwin.go`（cgo）不带 |
-| **授权回调落地页** | `internal/signinpage` | 63 | `internal/desktop` | `loopback` 授权完成后浏览器看到的页面 | 文案和样式换成 birdie 的 |
 | **页面与交互** | `internal/gui`（5.1 万行 Go + 15 MB 前端）、`docs/subsystems/gui-shell.md` | — | `internal/desktop/pages` | 页面划分（Agents、Providers、路由组、Routing、Usage、设置）、模型选择器、路由页的实时展示、Usage 的汇总视图，作为 MyGo 页面的交互参考 | 代码一行不迁：WebView + 原生 JS 换成 MyGo 原生 UI（D5）；新增实例列表（含代理认证和推理地址覆盖，D12）、当前实例切换器、Agent 的目标实例选择（模型选择器只列目标实例的模型）、插件页的社区插件标记和启用确认（D7、D9、D25） |
 
 ## 5. 社区插件（独立仓库，D22、D25）
@@ -116,7 +115,7 @@
 
 | magpie 参考来源 | 参考规模 | 保留 | 去掉 |
 | --- | ---: | --- | --- |
-| `provider/codex_*.go`、`provider/signin*.go` | 约 1.2 万行 | OAuth 登录（PKCE、设备码、本机回调）、token 刷新、模型列表、5 小时 / 周额度窗口 | 读 `~/.codex/auth.json` 和钥匙串、把刷新后的 token 写回 Codex 存储（D20）；Codex app-server、projects、多 home 目录 |
+| `provider/codex_*.go`、`provider/signin*.go` | 约 1.2 万行 | OAuth 登录（PKCE；授权码由用户粘贴回调地址交回，设备码作为可选方式，D35）、token 刷新、模型列表、5 小时 / 周额度窗口 | 读 `~/.codex/auth.json` 和钥匙串、把刷新后的 token 写回 Codex 存储（D20）；Codex app-server、projects、多 home 目录 |
 | `gateway/codex_*.go` | 约 1.2 万行 | 请求 ChatGPT 的 Codex 后端（Responses 形状、必要的 header）、错误映射 | 标题/描述生成、子 Agent sealed task、Codex WebSocket（先不做）、`codexrelay`；`codexsummary`（压缩）视需要保留 |
 
 改造要点：M1 先做一个私有原型（新授权 + 一次对话），用来校验 `pkg/plugin` v0 接口，不发布；M3 补齐刷新、额度、错误映射后发布。实现 `Plugin` 和可选的 `Quoter`；出站请求用 `Host.HTTPClient()`；token 由 Daemon 串行调用 `Refresh` 来刷新，遇到 401 返回 `plugin.ErrUnauthorized`；纯 Go（D30）；通过 `pkg/plugin/plugintest` 一致性测试，参照 magpie `internal/gateway/plugin_*_test.go` 的 parity 测试思路。
@@ -146,7 +145,7 @@ Copilot、Gemini Code Assist、Grok、Antigravity，以及 `provider/migrate*.go
 | 网关附加能力 | 识图、生图 / 视频 / 语音 / 实时、内置聊天页、Decisions、statusline、意图分类器 | 同上；搜索、embeddings 等见 §3.3 后置 |
 | 订阅（核心内） | `claudetui`、`claudeseal`、`codexrelay`、`qoder`、`migrate*.go`、各已退役订阅代码 | 订阅只以社区插件形式存在（D21）；Claude/Codex 的相关部分只作为插件仓库的参考（§5） |
 | 隐私 | `pii`、`native/privacy-filter` | 本地模型太重；规则脱敏后置（§3.3） |
-| 其他 | `update`（桌面端用 MyGo 自带的更新）、`fx`、`dayzone`、`bark`、`chatpush`、`sqlitedb`（birdie 用 jsonl 和 JSON 文件，不用 SQLite）、`ghtoken`、`source`（国内镜像）、`gitaddr`（只服务于 library 和 Bun 插件宿主）、`capre`（30 行，需要限长正则时照着写即可） | 不在当前范围，或由 MyGo / 标准做法替代；`upstream`、`awake` 改为后置（§3.3） |
+| 其他 | `signinpage`（D35：桌面端不监听授权回调，不需要落地页）、`update`（桌面端用 MyGo 自带的更新）、`fx`、`dayzone`、`bark`、`chatpush`、`sqlitedb`（birdie 用 jsonl 和 JSON 文件，不用 SQLite）、`ghtoken`、`source`（国内镜像）、`gitaddr`（只服务于 library 和 Bun 插件宿主）、`capre`（30 行，需要限长正则时照着写即可） | 不在当前范围，或由 MyGo / 标准做法替代；`upstream`、`awake` 改为后置（§3.3） |
 
 ## 7. 需要切断的依赖
 
