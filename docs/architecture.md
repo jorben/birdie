@@ -61,6 +61,7 @@
 | D30 | **构建放进 Dockerfile**：主仓库提供 `build/Dockerfile`，构建所需的 Go 工具链和 `birdie-build` 都在构建镜像里。用户只要有 Docker，就能构建自定义镜像，或者产出任意平台的 `birdied` 二进制（§2.4） |
 | D31 | **M3 提供构建向导**：本机有 Docker 时，桌面端代为构建带插件的本地 `birdied` 并替换（§6.1） |
 | D32 | 本地 Daemon 升级不做监听 socket 交接，等没有进行中的请求再重启（§6.1） |
+| D33 | 桌面端的 bundle id：正式版 **`io.github.jorben.birdie`**，本地 dev 构建 **`io.github.jorben.birdie.dev`**。dev 构建管理一套**独立的本地 Daemon**，和正式版完全隔离；它签发的 API Key 名字后面加 `-dev`（§2.2、§3.1、§6.1） |
 
 ## 1. 与 magpie 的区别
 
@@ -152,6 +153,7 @@
   - 为任一实例发起订阅的新授权（唯一的接入方式，D20）：打开本机浏览器，把授权码转给 Daemon（§5.2）；
   - 桌面端不含任何插件专属代码，插件相关的界面都由插件声明的数据生成（§2.6）。
 - **桌面集成**：托盘、单实例、通知、自动更新、打包签名，都用 MyGo 自带的能力。
+- **bundle id（D33）**：正式版是 `io.github.jorben.birdie`，本地 dev 构建是 `io.github.jorben.birdie.dev`。两者是不同的应用，系统按 bundle id 区分单实例、钥匙串条目和应用设置，所以 dev 构建和正式版可以装在同一台机器上，互不覆盖。本地 Daemon 也各用一套（§6.1）。
 - **本地 Daemon 的管理**：安装、启动、升级本地 `birdied`；本机有 Docker 时，可以用构建向导生成带插件的 `birdied`（D31，§6.1）。
 
 ### 2.3 不做独立的客户端 CLI（D6）
@@ -193,7 +195,7 @@ birdie 订阅插件的做法（D22，参照 Caddy 的模块和 xcaddy）：
 接口覆盖订阅上游要做的所有事，宿主能力通过 `Host` 注入：
 
 ```go
-// 模块 github.com/<org>/birdie/pkg/plugin
+// 模块 github.com/jorben/birdie/pkg/plugin
 type Factory func(h Host) (Plugin, error)
 
 func Register(id string, f Factory) // 插件在 init() 里调用；id 和插件所在模块绑定（D24）
@@ -251,7 +253,7 @@ birdie-build \
 package main
 
 import (
-    "github.com/<org>/birdie/pkg/birdied"
+    "github.com/jorben/birdie/pkg/birdied"
     _ "github.com/<org>/birdie-plugin-codex"
     _ "github.com/<org>/birdie-plugin-claude"
 )
@@ -296,7 +298,7 @@ COPY VERSION /src/VERSION
 RUN set -eu; \
     TAG="$(cat /src/VERSION)"; V="${BIRDIE_VERSION:-$TAG}"; \
     if [ "$V" != "$TAG" ]; then echo "BIRDIE_VERSION=$V 和构建上下文的版本 $TAG 不一致" >&2; exit 1; fi; \
-    env -u GOOS -u GOARCH go install "github.com/<org>/birdie/cmd/birdie-build@$V"; \
+    env -u GOOS -u GOARCH go install "github.com/jorben/birdie/cmd/birdie-build@$V"; \
     WITH=""; for p in $PLUGINS; do WITH="$WITH --with $p"; done; \
     CGO_ENABLED=0 birdie-build --birdie "$V" $WITH \
       --accept-community-plugins="$ACCEPT_COMMUNITY_PLUGINS" \
@@ -320,14 +322,14 @@ ENTRYPOINT ["birdied", "serve", "--data-dir", "/data"]
 docker build -t my/birdied:0.4.0 \
   --build-arg PLUGINS="github.com/someone/birdie-plugin-codex@v0.3.1" \
   --build-arg ACCEPT_COMMUNITY_PLUGINS=yes \
-  "https://github.com/<org>/birdie.git#v0.4.0:build"
+  "https://github.com/jorben/birdie.git#v0.4.0:build"
 
 # B. 产出 Apple 芯片 Mac 上用的二进制，写到 ./out/birdied
 docker build --target bin --output type=local,dest=./out \
   --build-arg GOOS=darwin --build-arg GOARCH=arm64 \
   --build-arg PLUGINS="..." \
   --build-arg ACCEPT_COMMUNITY_PLUGINS=yes \
-  "https://github.com/<org>/birdie.git#v0.4.0:build"
+  "https://github.com/jorben/birdie.git#v0.4.0:build"
 ```
 
 要点：
@@ -420,7 +422,7 @@ docker build --target bin --output type=local,dest=./out \
 - 把 Agent 切到另一个实例时，桌面端按顺序：
   1. 确认新实例的推理地址从本机能连通。地址优先用本机为该实例填写的推理地址覆盖，没有就用 `/api/v1/info` 的 `inferenceURL`（D12）；不带 key 请求 `/v1/models`，得到 401 就算连通。连不通就拒绝并说明原因（例如远端推理端口还在默认的 `127.0.0.1`，或反向代理没配好）。桌面端只做检测，不替用户解决网络问题（D13）；
   2. 用户从新实例的模型列表里选主模型；
-  3. 在新实例上为这个 Agent 签发 API Key，名字固定为 `<设备名>/<Agent>`。签发是幂等的：同名的旧 key 先吊销再签新的（§4.3），所以桌面端重装或状态丢失后再接入，也不会在实例上留下孤儿 key；
+  3. 在新实例上为这个 Agent 签发 API Key，名字固定为 `<设备名>/<Agent>`，桌面端的 dev 构建在后面加 `-dev`，即 `<设备名>/<Agent>-dev`（D33）。签发是幂等的：同名的旧 key 先吊销再签新的（§4.3），所以桌面端重装或状态丢失后再接入，也不会在实例上留下孤儿 key；加了后缀，dev 构建签发 key 时也不会把正式版签的吊销掉；
   4. 改写 Agent 的 base URL、key 和主模型（stash / applied 照常记录）。次要字段（如 Claude Code 的 opus / sonnet / haiku 档位、子 Agent 模型）重置为“跟随主模型”，并提示用户在新实例里重新选择；
   5. 吊销旧实例上的那个 key。吊销失败（例如旧实例离线）只在界面上提示，列出那个 key 的名字，由用户之后到该实例的 key 列表里手动删除，不排队重试（D10）。
 
@@ -481,6 +483,7 @@ docker build --target bin --output type=local,dest=./out \
 - **契约就是 Go 类型**：两端都是 Go，请求和响应结构放在共享包 `pkg/api`，`pkg/client` 是桌面端用的 Go 客户端。不需要 OpenAPI 生成代码；以后要对外开放 API 时再从类型导出。
 - 握手：`GET /api/v1/info` 返回 `version`、`apiVersion`、`capabilities`（启用了哪些插件和能力）、`instanceId`、`hostname`。桌面端按 `apiVersion` 判断兼容性，按 `capabilities` 显示或隐藏功能。
 - 兼容策略：`apiVersion` 写成 `主版本.次版本`（如 `1.4`），主版本对应路径 `/api/v1`。
+  - **开发期例外**：M1–M2 期间桌面端还在开发，`apiVersion` 用 `0.x`，不承诺兼容，桌面端和 Daemon 必须同版本使用；M2 发布时定为 `1.0`，从那时起执行下面的规则。路径一直是 `/api/v1`。
   - 同一主版本内只增不改。桌面端比 Daemon 旧时，忽略不认识的字段和 capability；桌面端比 Daemon 新时，按 `capabilities` 隐藏 Daemon 还不支持的功能。
   - 要破坏兼容时升主版本：新版 Daemon 在一个主版本周期内同时提供 `/api/v1` 和 `/api/v2`，桌面端支持当前和前一个主版本。这样远端实例早于或晚于桌面端升级都能用。
 
@@ -510,7 +513,7 @@ docker build --target bin --output type=local,dest=./out \
 - API Key 由管理 API 签发（`POST /api/v1/keys`）、列出、吊销，Daemon 只保存哈希。每个 key 有名字，可以限定能用的模型。
 - 按各协议客户端的习惯，从这些位置读取：`Authorization: Bearer`（OpenAI、Claude Code 的 `ANTHROPIC_AUTH_TOKEN`）、`x-api-key`（Anthropic）、`x-goog-api-key` 或 `?key=`（Gemini）。
 - 本地实例也要求 API Key，没有 magpie 那种“loopback 免 key”的例外。
-- Agent 指向某个实例时，桌面端先签发一个名为 `<设备名>/<Agent>` 的 key，再写进 Agent 配置；断开或切换实例时吊销（§3.1）。
+- Agent 指向某个实例时，桌面端先签发一个名为 `<设备名>/<Agent>`（dev 构建是 `<设备名>/<Agent>-dev`）的 key，再写进 Agent 配置；断开或切换实例时吊销（§3.1）。
 - 签发是幂等的：`POST /api/v1/keys` 带 `replace: true` 时，Daemon 在同一个事务里吊销同名的旧 key 再签新的。桌面端重装、状态丢失后再接入同一个 Agent，不会留下孤儿 key。
 
 **传输安全不归 Daemon 管（D13）。** 管理 header 和 API Key 在明文 HTTP 上可以被截获，远端部署应由用户用反向代理加 HTTPS（§4.4）。桌面端在管理地址是 `http://` 且不是本机地址时给一句提示，不阻止。
@@ -650,6 +653,16 @@ Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新�
 
 - 安装成**用户级服务**：macOS 用 launchd，Linux 用 systemd `--user`，Windows 用任务计划。关掉桌面端，网关继续运行，Agent 不会断。
 - **安装**：桌面端先检查默认端口 3425/3426，被占用（例如本机另一个系统用户也装了 birdie）就另选空闲端口，写进服务参数；然后执行 `birdied admin-header add <本机设备名>`，把明文存进钥匙串（§4.3），再启动服务。
+- **dev 构建的本地 Daemon（D33）**：桌面端的 dev 构建（`io.github.jorben.birdie.dev`）安装和管理自己的一套本地 Daemon，不碰正式版的：
+
+  | | 正式版 | dev 构建 |
+  | --- | --- | --- |
+  | 服务名（launchd label、systemd unit、Windows 任务名） | `io.github.jorben.birdie.daemon` | `io.github.jorben.birdie.dev.daemon` |
+  | 数据目录 | `~/.config/birdie`（Windows `%APPDATA%\birdie`） | `~/.config/birdie-dev`（Windows `%APPDATA%\birdie-dev`） |
+  | 默认端口 | 3425 / 3426 | 3435 / 3436 |
+  | 管理 header | 存在正式版的钥匙串条目里 | 存在 dev 构建的钥匙串条目里 |
+
+  服务名由 bundle id 加 `.daemon` 得到；数据目录和端口由桌面端写进服务参数（`--data-dir`、`--listen`、`--admin-listen`），`birdied` 本身没有 dev 模式，仍然是同一个二进制（D3）。dev 端口被占用时同样另选空闲端口。这样 dev 构建的安装、升级、`admin-header rotate` 都不会影响正式版的本地实例。
 - **出站代理**：用户级服务拿不到 shell 里的 `HTTPS_PROXY` 等环境变量，从 Finder 启动的桌面端也拿不到。所以本地实例的出站代理由用户在桌面端填写，桌面端把它写进服务定义的环境变量（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`），再重启 Daemon。Daemon 仍然只读环境变量，不探测系统代理（D13）。
 - **启动时探测**：Daemon 每次启动把实际的监听地址写进 `<data-dir>/runtime.json`。桌面端读这个文件得到管理地址，用钥匙串里的管理 header 请求 `/api/v1/info`：
   - 没装：引导安装服务；
@@ -731,7 +744,7 @@ birdie-plugin-claude/       # 独立仓库，社区插件（M4）
 
 ## 9. 待决策事项
 
-已决：D1–D32（见 §0）。
+已决：D1–D33（见 §0）。
 
 仍待决策：
 
