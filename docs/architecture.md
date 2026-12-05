@@ -172,7 +172,7 @@ CLI 不是核心，可以去掉：
 | 子命令 | 作用 |
 | --- | --- |
 | `birdied serve` | 启动（默认） |
-| `birdied admin-header list\|add <name>\|remove <name>\|rotate <name>` | 管理各组管理 header（设备丢失时 remove 那一组，其他设备不受影响）。`add` 和 `rotate` 把新值输出到标准输出，只显示这一次；文件里只存哈希（D17） |
+| `birdied admin-header list\|add <name>\|remove <name>\|rotate <name>` | 管理各组管理 header（设备丢失时 remove 那一组，其他设备不受影响；加 `--revoke-keys` 时连同这台设备签发的 API Key 一起吊销，§4.3）。`add` 和 `rotate` 把新值输出到标准输出，只显示这一次；文件里只存哈希（D17） |
 | `birdied plugins list\|confirm <module>@<version>` | 列出编进来的插件和确认状态；在服务器上直接确认插件，不需要桌面端（D26，§2.5） |
 | `birdied version` | 版本和 API 版本 |
 
@@ -541,6 +541,9 @@ docker build --target bin --output type=local,dest=./out \
 - **生效**：`birdied admin-header` 经本机控制 socket 请 Daemon 执行，立即生效，不用重启；Daemon 没在运行时报错。Daemon 在一组 header 都没有时也照常启动，所以第一组同样这样生成。Daemon 是数据目录唯一的写入者，不监视文件变化（D34）。
 - **校验**：header 名不区分大小写（HTTP 规定），值的哈希做常量时间比较；任意一组匹配即通过。不匹配一律 401，响应里不说明是名错还是值错。
 - **多组和撤销（D17）**：新设备的那一组可以用 `birdied admin-header add <name>` 生成，也可以由已接入的桌面端调用 `POST /api/v1/admin-headers` 生成后交给新设备。删掉一组（`remove`）就撤销了对应设备，其他设备不受影响。
+- **连带吊销 API Key**：删掉一组只撤销了这台设备对管理面的访问；它签发的 API Key 还写在那台电脑的 Agent 配置里，仍然能调用推理面。设备丢失时这些 key 也应该失效，所以 `remove` 可以带上选项（`birdied admin-header remove <name> --revoke-keys`，或 `DELETE /api/v1/admin-headers/{name}?revokeKeys=true`），把 `owner` 是这一组的 key 全部吊销，结果里列出被吊销的 key。默认不带：设备只是换掉、Agent 还要继续用时，key 应该保留。桌面端（M2）移除设备时列出这台设备签发的 key，并默认勾选“一起吊销”，因为移除设备最常见的原因是丢失。
+  - 顺序是先吊销 key、再删这一组。两步各自是一次原子写；中途失败时重新执行同一条命令即可，已经吊销的不会重复处理。
+  - 不带选项删掉的组，它签发的 key 照常可用；`GET /api/v1/keys` 标出“签发设备已移除”，可以之后逐个吊销。以后再用同一个组名 `add`，新的一组会接管这些 key（`owner` 记的是组名），按名字清理旧 key 时也会清到它们。
 - **轮换**：`birdied admin-header rotate <name>` 只换这一组，旧值立即失效；桌面端收到 401 时提示用户更新。
 - 管理 header 只用于管理端口；推理端口不认它。
 
