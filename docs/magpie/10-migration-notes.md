@@ -34,29 +34,29 @@
 
 ### 3.1 移植
 
+**共享工具包的位置**：下表中的文件和工具类小包，Daemon 和桌面端都要用，例如 `pkg/edit` 依赖 `steady`、`filememo`、`lazyre`。所以它们放在主仓库的 `internal/x/<包名>`，不放进 `internal/daemon`，否则桌面端会间接 import Daemon 的代码，违反 architecture.md §7 的依赖规则。`internal/x` 只放与业务无关的小工具，不能 import `internal/daemon` 或 `internal/desktop`。
+
 | magpie 包 | 行数 | birdie 位置 | 说明 |
 | --- | ---: | --- | --- |
-| `lastgood` | 333 | `internal/daemon/store` | 保留上一份好的状态文件，防止写坏后读成空 |
-| `steady` | 236 | 同上 | Windows 上 rename 竞态的处理（本地 Daemon 要跑 Windows） |
-| `filelock` | 139 | 同上 | 跨进程文件锁。单 Daemon 进程下作用变小，但防止误启两个实例写同一数据目录仍有用；`birdied admin-header`、`birdied plugins confirm` 在 Daemon 运行时改数据文件，也靠它和 Daemon 互斥（D17、D26） |
-| `filememo` | 491 | 同上 | 按文件变化缓存解析结果（依赖 fsnotify）；Daemon 监视 `admin-headers` 文件、变化后重新加载可以用它（D17） |
-| `lazyre` | 124 | 内部工具包 | 延迟编译正则 |
-| `netguard` | 124 | `internal/daemon/gateway` | 下载外部 URL 时的地址规则（防 SSRF），自定义 provider 的地址和图片下载要用 |
-| `stall` | 66 | 同上 | 下载停滞检测（模型目录、插件下载 Claude Code 都会用） |
-| `beat` | 21 | 内部工具包 | 周期任务对齐唤醒 |
-| `catalog` | 6,862 | `internal/daemon/catalog` | models.dev 模型目录 + 内置兜底。去掉读 OpenCode 缓存和 Codex 模型缓存的部分（那是读 Agent 的文件，违反 D2）；缓存目录由参数传入，不再依赖 `appdir` |
-| `gwmw` 的接口部分 | 327 | `internal/daemon/gateway` | `Masker`、`Agent` 中间件接口及其失败策略（Masker fail-closed）。先移植接口，实现等后置的脱敏功能 |
-| `sigv4` | 133 | `internal/daemon/provider` | 需要 Amazon Bedrock 预设时再移植 |
-| `testenv`（精简） | 999 | 测试辅助 | 保留 HOME/XDG/APPDATA 指向临时目录；去掉 Agent 环境变量清理和钥匙串替身（Daemon 用不到） |
+| `lastgood` | 333 | `internal/x/lastgood` | 保留上一份好的状态文件，防止写坏后读成空 |
+| `steady` | 236 | `internal/x/steady` | Windows 上 rename 竞态的处理（本地 Daemon 和桌面端都要跑 Windows）；`lastgood`、`filememo`、`edit` 都依赖它 |
+| `filelock` | 139 | `internal/x/filelock` | 跨进程文件锁。单 Daemon 进程下作用变小，但防止误启两个实例写同一数据目录仍有用；`birdied admin-header`、`birdied plugins confirm` 在 Daemon 运行时改数据文件，也靠它和 Daemon 互斥（D17、D26） |
+| `filememo` | 491 | `internal/x/filememo` | 按文件变化缓存解析结果（依赖 fsnotify）；Daemon 监视 `admin-headers` 文件、变化后重新加载可以用它（D17）；`edit` 也依赖它 |
+| `lazyre` | 124 | `internal/x/lazyre` | 延迟编译正则；`catalog`、`edit` 依赖它 |
+| `netguard` | 124 | `internal/daemon/gateway` | 网关替调用方下载 URL 时的地址规则（防 SSRF），例如请求里的图片链接要转成 base64 发给不支持 URL 的上游。**不用于 provider 地址**：用户配置的 Ollama、LM Studio 本来就在 `127.0.0.1` 或局域网 |
+| `stall` | 66 | `internal/x/stall` | 下载停滞检测（模型目录下载用）。Claude 插件下载 Claude Code 也需要，但插件不能 import 主仓库（D22），由插件仓库自己复制一份（MIT，66 行） |
+| `beat` | 21 | `internal/x/beat` | 周期任务对齐唤醒 |
+| `testenv`（精简） | 999 | `internal/x/testenv`（测试辅助） | 保留 HOME/XDG/APPDATA 指向临时目录；Agent 配置目录变量的隔离只给桌面端测试用（见 §4.1 `agentenv`）；去掉钥匙串替身 |
 
 ### 3.2 参考改造
 
 | 模块 | magpie 参考来源 | 参考规模 | birdie 位置 | 保留 | 去掉 / 改动 |
 | --- | --- | ---: | --- | --- | --- |
-| **协议 IR 与转换** | `gateway/ir.go`、`chat.go`、`anthropic*.go`、`responses.go`、`gemini.go`、`sse*.go`、`stream_off.go`、`fastjson.go`、`thinking_*`、`reasoning_*`、`effort_*` | 合计约 2.9 万行（含下一行的路由文件） | `internal/daemon/gateway` | IR 思路（parse → IR → render）、同协议原样转发、流式转换、工具调用和推理内容、fastjson 懒解析 | 厂商怪癖补丁先不带，遇到再加并配测试；Ollama 兼容接口、`/v1/decisions`、生图/视频/语音/实时接口后置或不做 |
+| **协议 IR 与转换** | `gateway/ir.go`、`chat.go`、`anthropic*.go`、`responses.go`、`gemini.go`、`sse*.go`、`stream_off.go`、`fastjson.go`、`thinking_*`、`reasoning_*`、`effort_*`、`gateway.go` 的 `countTokens` | 合计约 2.9 万行（含下一行的路由文件） | `internal/daemon/gateway` | IR 思路（parse → IR → render）、同协议原样转发、流式转换、工具调用和推理内容、fastjson 懒解析；`POST /v1/messages/count_tokens`（Claude Code 会调用）：上游是 Anthropic 协议且支持计数时转发，否则粗略估算 | 厂商怪癖补丁先不带，遇到再加并配测试；Ollama 兼容接口、`/v1/decisions`、生图/视频/语音/实时接口后置或不做 |
 | **路由与回退** | `fallback.go`（`plan`、`planGroup`）、`routing.go`（`failure`、冷却阶梯）、`affinity.go`、`patience.go`、`concurrency.go`、`cap_*.go`、`rest_store.go`、`holdWriter` | 同上 | `internal/daemon/gateway` | 候选规划、未输出前回退、冷却阶梯和 `rests.json`、亲和（`affinity.json`）、并发与排队上限、patience、额度窗口封顶 | 意图分类器、规则（文件夹/时间/条件/暂停）、sealed task、各 Agent 的子 Agent 模型替换、Claude Desktop 替身、Codex follow 等全部不带 |
-| **路由策略** | `internal/routes` | 1,286 | `internal/daemon/gateway/routes` | `Strategy`/`Seat` 接口、`Apply` 的 fail-open、Smart | 解除 `routes → provider` 依赖（Seat 自带所需字段）；第一期只做 Smart、order、rotate，其余按需；只在主仓库内部注册，不对插件开放（D22） |
-| **上游转发** | `forwardOnce`、`upstream_transport.go`、`upstream_stall.go`、`upstream_said.go` | 同上 | 同上 | 请求体停滞检测与重试顺序、HTTP/2 ping、按 provider 的 header / extraBody | 每账号代理、`MagpieUserAgent` 等长尾开关；出站代理只认 `HTTPS_PROXY` 等环境变量和 provider 配置（D13） |
+| **模型目录** | `internal/catalog` | 6,862（`catalog.go` 约 3,000、`live.go` 约 1,600） | `internal/daemon/catalog` | models.dev 目录的下载和缓存、内置兜底列表、上下文窗口 / 价格 / 推理档位 / 模态等元数据 | 原来列为“移植”，但它体量大，还读 Agent 的文件，不符合“移植”只用于小包的定义，改为参考改造。去掉读 OpenCode 缓存（`~/.cache/opencode/models.json`）和 Codex 目录（`CodexHome`）的部分，这些是 Agent 的文件，违反 D2；缓存目录由参数传入，不再依赖 `appdir` |
+| **路由策略** | `internal/routes` | 1,286 | `internal/daemon/gateway/routes` | `Strategy`/`Seat` 接口、`Apply` 的 fail-open、Smart | 解除 `routes → provider` 依赖（Seat 自带所需字段）；M1 只有 API Key provider，先做 order、rotate 和 Smart 中与额度无关的部分；Smart 按订阅额度排序（`Known`、`Used`、`Pace`、`WeekLow` 等）要等插件实现 `Quoter`，放到 M3 和 Codex 插件一起做；其余策略按需。magpie 里 order、rotate 由 `plugins/rotation` 注册，birdie 直接内置；只在主仓库内部注册，不对插件开放（D22） |
+| **上游转发** | `forwardOnce`、`upstream_transport.go`、`upstream_stall.go`、`upstream_said.go` | 同上 | 同上 | 请求体停滞检测与重试顺序、HTTP/2 ping、按 provider 的 header / extraBody；`HTTPS_PROXY` 和 `HTTP_PROXY` 都没设置时读 `ALL_PROXY`（Go 标准库不读它，magpie `netproxy` 补了这一条，几行代码） | 每账号代理、`MagpieUserAgent` 等长尾开关；出站代理只认 `HTTPS_PROXY` 等环境变量和 provider 配置，不探测系统代理（D13） |
 | **流式经代理** | —（magpie 只在 Claude 桥里有类似 keepalive） | — | 同上 | — | 新写：`X-Accel-Buffering: no`、开始输出后 15 秒心跳、日志脱敏（D16） |
 | **Provider** | `provider/provider.go`、`keys.go`、`presets.go`、`models.go`、`test.go` | 约 1.2 万行 | `internal/daemon/provider` | 每协议端点、多 key、fallback、并发、headers、extraBody、价格倍率；厂商 `/models` + 模型目录补全；编辑器里的“测试连接” | `Provider` 从 100 多个字段精简到十几个强类型字段；预设先做 10–15 个（Anthropic、OpenAI、Gemini、DeepSeek、Kimi、智谱、MiniMax、火山方舟、百炼、OpenRouter、Ollama、LM Studio、自定义兼容端点）；不读环境变量里的 key（沿用 magpie 原则） |
 | **路由组** | `provider/group.go`、`routing.go` | 约 4,500 行 | `internal/daemon/group` | 成员、策略、亲和、嵌套（可后置）、自动发现组 `auto/<model>`（同一模型多 provider 自动成组，价值高） | 规则、分类器、意图、Review、绑定账号/key、按组脱敏、Template 等 |
@@ -68,14 +68,17 @@
 | **`birdie-build` 与 `build/Dockerfile`** | magpie 的 `Dockerfile`（只参考多阶段写法） | — | `cmd/birdie-build`、`build/` | — | 新写（D15、D30）：生成 `main.go`，再 `go mod tidy` + `go build`；参数 `--with`、`--accept-community-plugins`、`--out`；检查插件依赖图里没有主仓库模块、`pkg/plugin` 版本兼容；Dockerfile 校验 `BIRDIE_VERSION` 和 `build/VERSION` 一致，安装构建工具时去掉 `GOOS`/`GOARCH`，运行镜像用 `ENV` 监听 `0.0.0.0` |
 | **管理 API** | `gui/api.go` 等的 `/api/*`（约 300 条路由）、网关的 `/v1/magpie/*`（quotas、usage、route、trace、concurrency、route events）、`settingsapi` | — | `internal/daemon/api` + `pkg/api` | 资源划分可参考；`settingsapi` 的“GUI 和 CLI 走同一个校验入口”模式；`concurrency` 用于升级时等空闲（D32）；路由事件流改成 SSE `/api/v1/events` | 只放到管理端口；契约是 `pkg/api` 的 Go 类型；`apiVersion` 改为 `主版本.次版本`，破坏兼容时新旧主版本并存一个周期（architecture.md §4.2） |
 | **路由 trace** | `gateway/trace.go`、`route_events.go` | 约 1,650 行 | `internal/daemon/gateway` | 每次决策的候选、冷却、谁回答了，推给桌面端的路由页 | Prompt 分解（`inspectPrompt`）、上下文占用分析后置 |
-| **数据目录** | `internal/appdir` | 2,684 | `internal/daemon/store` | `$XDG_CONFIG_HOME/birdie` 默认、`--data-dir` | 便携模式、各 Agent 目录定位全部去掉；新增启动时写 `runtime.json`（实际监听地址，供桌面端读取） |
+| **数据目录** | `internal/appdir` | 2,684 | `internal/daemon/store` | 默认位置：macOS / Linux 是 `$XDG_CONFIG_HOME/birdie`（未设置时 `~/.config/birdie`），Windows 是 `%APPDATA%\birdie`；`--data-dir` 覆盖 | 便携模式、各 Agent 目录定位全部去掉；新增启动时写 `runtime.json`（实际监听地址，供桌面端读取） |
 | **原子写与读失败** | `provider.store`、`ErrUnreadable` 等模式 | — | `internal/daemon/store` | 临时文件 + fsync + rename、`.bak`、读失败返回错误而不是当作空 | — |
 
 ### 3.3 后置（M4 之后按需，届时再评估）
 
 | 能力 | magpie 来源 | 说明 |
 | --- | --- | --- |
-| 规则脱敏 | `redact`（8,953）、`masking`、`maskrec` | 只取规则部分，挂在 `gwmw.Masker` 接口上；本地 PII 模型不做 |
+| 规则脱敏 | `redact`（8,953）、`masking`、`maskrec`、`gwmw` 的 `Masker` 接口（327） | 只取规则部分；本地 PII 模型不做。`gwmw` 原来计划 M1 先移植接口，但 M1 没有任何实现会用到，而且它的 `Agent` 中间件、`Accounts`、`Teller` 等接口都服务于 magpie 的插件体系，所以改为和脱敏一起做：届时只定义需要的 `Masker` 接口（fail-closed） |
+| Amazon Bedrock | `sigv4`（133） | 加 Bedrock 预设时再移植；M1 的预设列表里没有它 |
+| 厂商状态页 | `upstream`（290） | 读 Anthropic、OpenAI 等的官方状态页，厂商故障时在 provider 列表上标出来，避免用户误以为是 key 或额度问题；原来列为舍弃，改为后置 |
+| 防止休眠 | `awake`（313） | 本地 Daemon 有进行中的请求时阻止电脑自动休眠（macOS `caffeinate`、Windows `SetThreadExecutionState`、Linux `systemd-inhibit`）；只对本地实例有意义，做成设置项默认关闭。`nap_darwin.go` 用了 cgo，不带（D30 要求纯 Go）；原来列为舍弃，改为后置 |
 | 网关 key 限额 | `budget`（1,023）、`gwbudget` | 需要时按 `usage.jsonl` 汇总的思路重写 |
 | OTLP 导出 | `otlp`（1,112） | 作为内部 Observer 实现 |
 | 联网搜索替身 | `gateway/search*.go`、`gwtool` | 给不能搜索的模型代为搜索 |
@@ -88,7 +91,7 @@
 | magpie 包 | 行数 | birdie 位置 | 说明 |
 | --- | ---: | --- | --- |
 | `edit` | 4,933 | `pkg/edit` | 保格式编辑 JSON/JSONC/TOML/YAML，Agent 接入的基础，**原样保留价值最高**。`appdir.Gone` 那一处改成参数；magpie 用的是打过性能补丁的 yaml.v3（`third_party/yaml.v3`，补丁只改内存占用），birdie 直接用上游 `gopkg.in/yaml.v3` 或 `go.yaml.in/yaml/v3` |
-| `dirent` | 984 | `internal/desktop/localhost` | 判断目录项（含链接），探测 Agent 配置目录时用 |
+| `dirent` | 984 | `internal/desktop/localhost` | 判断目录项（含链接、Windows junction），探测 Agent 配置目录时用。只取 `IsFolder` 等判断部分；`watch_darwin.go` 用了 cgo，而且 birdie 用不到目录监视，不带 |
 | `agentenv` + `testenv` | 1,213 | 测试辅助 | 测试里隔离 HOME 和各 Agent 的配置目录变量，测试不碰真实的 `~/.claude`、`~/.codex` |
 
 ### 4.2 参考改造
@@ -96,12 +99,12 @@
 | 模块 | magpie 参考来源 | 参考规模 | birdie 位置 | 保留 | 去掉 / 改动 |
 | --- | --- | ---: | --- | --- | --- |
 | **Agent 抽象与生命周期** | `agent/agent.go`、`agents.go`、`applied.go`、`stash.go` | 约 4,900 行 | `internal/desktop/localhost` | `Agent`/`Field`、Connect / Pick / Drift / Disconnect、`stash.json` 还原、`applied.json` 漂移检测、只改自己写的键 | **每个 Agent 记录目标实例**（D9）；key 改成从目标实例签发的 API Key（名字是 `<设备名>/<Agent>`，幂等签发）；推理地址优先用本机为该实例填写的覆盖地址（D12）；切换实例时先选实例再选模型，签发新 key、吊销旧 key（失败只提示，D10）；一个 Agent 同一时间只用一个实例，所有模型字段都来自该实例（D11）；去掉 `Join`（Codex 用 ChatGPT 登录时的接入方式）、Remote picks、插件 Agent、WSL 孪生 |
-| **首批 4 个 Agent** | `agent/claude.go`（3,839）、`codex.go`（3,737）、`gemini.go`（288）、`opencode_*.go`（约 4,700） | 约 1.26 万行 | 同上 | 各自的配置文件位置、端点 / key / 模型字段的写法 | Claude Code：去掉 Claude Desktop、`claude-magpie` 启动器、多配置目录、子 Agent 模型、prompt cache / 压缩等高级字段（后置）；Codex：去掉 ChatGPT 登录接入、后台压缩、Ultra 档位等，先只写端点、key、模型和模型目录 |
+| **首批 4 个 Agent** | `agent/claude.go`（3,839）、`codex.go`（3,737）、`gemini.go`（288）、`opencode_*.go`（约 4,700） | 约 1.26 万行 | 同上 | 各自的配置文件位置、端点 / key / 模型字段的写法 | Claude Code：模型档位字段（`ANTHROPIC_DEFAULT_OPUS_MODEL`、`_SONNET_`、`_HAIKU_`、`_FABLE_`、`ANTHROPIC_SMALL_FAST_MODEL`、`CLAUDE_CODE_SUBAGENT_MODEL`）首批就要写，默认跟随主模型，否则 Claude Code 后台用的 haiku 等模型名在网关上找不到，请求会失败（architecture.md §3.1 的“次要字段”指的就是这些）；去掉 Claude Desktop、`claude-magpie` 启动器、多配置目录、prompt cache / 压缩等高级字段（后置）；Codex：去掉 ChatGPT 登录接入、后台压缩、Ultra 档位等，先只写端点、key、模型和模型目录 |
 | **Codex 模型目录** | `internal/codexcat` | 1,651 | `internal/desktop/localhost` | 给 Codex 写 `model_catalog_json`（上下文窗口、档位等） | 模型元数据改从目标实例的 `/api/v1/models` 读取，不再依赖本地 `catalog`/`settings` |
-| **本地 Daemon 服务管理** | `internal/daemon`（launchd / systemd）、`autostart` | 1,891 | `internal/desktop/daemonctl` | 安装为用户级服务、状态以系统记录为准（不存在设置里） | 新增 Windows 任务计划；安装时处理端口冲突，执行 `birdied admin-header add` 并把明文存进钥匙串（D17）；从 `runtime.json` 读实际地址；只有低于最低支持版本才要求升级；升级时等空闲再重启（D32）；识别自定义构建，不用纯净版覆盖（D29） |
+| **本地 Daemon 服务管理** | `internal/daemon`（launchd / systemd）、`autostart` | 1,891 | `internal/desktop/daemonctl` | 安装为用户级服务、状态以系统记录为准（不存在设置里）；把代理环境变量写进服务定义（参照 `daemon.go` 对 `HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY` 的处理） | 新增 Windows 任务计划；launchd / systemd 服务和从 Finder 启动的桌面端都拿不到 shell 里的环境变量，所以本地实例的出站代理由用户在桌面端填写，写进服务定义后重启 Daemon（Daemon 仍然只读环境变量，D13）；安装时处理端口冲突，执行 `birdied admin-header add` 并把明文存进钥匙串（D17）；从 `runtime.json` 读实际地址；只有低于最低支持版本才要求升级；升级时等空闲再重启（D32）；识别自定义构建，不用纯净版覆盖（D29） |
 | **构建向导** | — | — | `internal/desktop/daemonctl` | — | 新写（D31）：检测 Docker；插件列表预填为当前实例的插件；展示安全提示后执行 `docker build --target bin`，用 `go version -m` 核对产物，再替换本地 `birdied`。没有 Docker 时给出可复制的命令 |
 | **卸载** | `internal/uninstall` | 576 | `internal/desktop` | 先还原所有 Agent，再删除自己的文件 | 只处理本机 Agent 和本地 Daemon |
-| **子进程** | `internal/proc` | 5,737 | `internal/desktop/localhost` | Windows 上运行命令不弹控制台窗口 | 只保留探测 Agent CLI 版本、执行 `birdied admin-header add`、构建向导运行 `docker build` 所需的最小部分 |
+| **子进程** | `internal/proc` | 5,737 | `internal/desktop/localhost` | Windows 上运行命令不弹控制台窗口 | 只保留探测 Agent CLI 版本、执行 `birdied admin-header add`、构建向导运行 `docker build` 所需的最小部分；`disclaim_darwin.go`（cgo）不带 |
 | **授权回调落地页** | `internal/signinpage` | 63 | `internal/desktop` | `loopback` 授权完成后浏览器看到的页面 | 文案和样式换成 birdie 的 |
 | **页面与交互** | `internal/gui`（5.1 万行 Go + 15 MB 前端）、`docs/subsystems/gui-shell.md` | — | `internal/desktop/pages` | 页面划分（Agents、Providers、路由组、Routing、Usage、设置）、模型选择器、路由页的实时展示、Usage 的汇总视图，作为 MyGo 页面的交互参考 | 代码一行不迁：WebView + 原生 JS 换成 MyGo 原生 UI（D5）；新增实例列表（含代理认证和推理地址覆盖，D12）、当前实例切换器、Agent 的目标实例选择（模型选择器只列目标实例的模型）、插件页的社区插件标记和启用确认（D7、D9、D25） |
 
@@ -123,7 +126,7 @@
 | magpie 参考来源 | 参考规模 | 保留 | 去掉 |
 | --- | ---: | --- | --- |
 | `gateway/claude_subscription.go` 及其他 `claude_*.go`、`docs/subsystems/claude-subscription-bridge.md` | 约 1.3 万行 | 运行官方 `claude`（stream-json）、按会话找回进程、挂起工具调用、`--resume` 接续、超时回收、限制并发进程数 | PTY 交互模式（`claudetui`）先不做；Claude Desktop 相关；出口地区检测（D13） |
-| `internal/claudecode`、`libc` | 621 | 检测和下载官方 Claude Code、SHA-256 校验、glibc/musl 区分、6 小时检查更新（D28）；下载进度经 `Host.Progress` 推送（SSE `plugin.progress`） | 依赖 `netproxy`、`proc` 的部分改成标准环境变量和最小 exec |
+| `internal/claudecode`、`libc` | 621 | 检测和下载官方 Claude Code、SHA-256 校验、glibc/musl 区分、6 小时检查更新（D28）；下载进度经 `Host.Progress` 推送（SSE `plugin.progress`） | 依赖 `netproxy`、`proc` 的部分改成标准环境变量和最小 exec；下载的停滞检测在插件仓库里复制 `stall`（插件不能 import 主仓库） |
 | `internal/tuitools`、`bridgesid`、`claudelock` | 772 | 把调用方工具经 MCP 桥给 `claude`；区分桥产生的会话 | — |
 | `provider/claude_setup_token.go` | — | 远端新授权的候选方式（长期、仅推理权限的 token） | — |
 
@@ -143,7 +146,7 @@ Copilot、Gemini Code Assist、Grok、Antigravity，以及 `provider/migrate*.go
 | 网关附加能力 | 识图、生图 / 视频 / 语音 / 实时、内置聊天页、Decisions、statusline、意图分类器 | 同上；搜索、embeddings 等见 §3.3 后置 |
 | 订阅（核心内） | `claudetui`、`claudeseal`、`codexrelay`、`qoder`、`migrate*.go`、各已退役订阅代码 | 订阅只以社区插件形式存在（D21）；Claude/Codex 的相关部分只作为插件仓库的参考（§5） |
 | 隐私 | `pii`、`native/privacy-filter` | 本地模型太重；规则脱敏后置（§3.3） |
-| 其他 | `update`（桌面端用 MyGo 自带的更新）、`fx`、`dayzone`、`bark`、`chatpush`、`upstream`、`awake`、`sqlitedb`、`ghtoken`、`source`、`gitaddr`、`capre` | 不在当前范围，或由 MyGo / 标准做法替代 |
+| 其他 | `update`（桌面端用 MyGo 自带的更新）、`fx`、`dayzone`、`bark`、`chatpush`、`sqlitedb`（birdie 用 jsonl 和 JSON 文件，不用 SQLite）、`ghtoken`、`source`（国内镜像）、`gitaddr`（只服务于 library 和 Bun 插件宿主）、`capre`（30 行，需要限长正则时照着写即可） | 不在当前范围，或由 MyGo / 标准做法替代；`upstream`、`awake` 改为后置（§3.3） |
 
 ## 7. 需要切断的依赖
 
@@ -162,9 +165,9 @@ Copilot、Gemini Code Assist、Grok、Antigravity，以及 `provider/migrate*.go
 
 | 阶段 | 移植 | 参考改造 / 新写 |
 | --- | --- | --- |
-| M1 Daemon | `lastgood`、`steady`、`filelock`、`filememo`、`lazyre`、`netguard`、`stall`、`beat`、`catalog`、`gwmw` 接口、精简 `testenv` | 协议 IR 与转换、路由与回退、路由策略（Smart/order/rotate）、上游转发、流式心跳、精简 Provider 和预设、路由组（含 `auto/<model>`）、用量账本、API Key、管理 header、管理 API（含 `runtime.json`）、插件宿主和 `pkg/plugin` v0 独立模块、`pkg/birdied.Main()`、`birdie-build`；Codex 插件私有原型（参考 §5.1 的登录和请求部分，用来校验接口） |
-| M2 桌面端 + 本地 | `edit`、`dirent`、`agentenv` | Agent 抽象与生命周期、4 个 Agent、`codexcat`、`daemonctl`（含端口冲突处理、管理 header 存钥匙串）、卸载、MyGo 页面（参考 magpie 页面划分） |
-| M3 多实例 + Codex | — | 多实例管理（含代理认证、推理地址覆盖）和 Agent 的实例切换（新写）、`birdie-plugin-codex` 正式版、`plugintest`、插件按模块路径确认（桌面端、`birdied plugins confirm`、`BIRDIE_TRUSTED_PLUGINS`）与安全提示（新写）、构建向导（新写）、`build/Dockerfile`（可参考 magpie 的 `Dockerfile`） |
+| M1 Daemon | `lastgood`、`steady`、`filelock`、`filememo`、`lazyre`、`netguard`、`stall`、`beat`、精简 `testenv` | 协议 IR 与转换（含 `count_tokens`）、模型目录 `catalog`、路由与回退、路由策略（order、rotate、Smart 中与额度无关的部分）、上游转发、流式心跳、精简 Provider 和预设、路由组（含 `auto/<model>`）、用量账本、API Key、管理 header、管理 API（含 `runtime.json`）、插件宿主和 `pkg/plugin` v0 独立模块、`pkg/birdied.Main()`、`birdie-build`；Codex 插件私有原型（参考 §5.1 的登录和请求部分，用来校验接口） |
+| M2 桌面端 + 本地 | `edit`、`dirent`、`agentenv` | Agent 抽象与生命周期、4 个 Agent（Claude Code 含模型档位字段）、`codexcat`、`daemonctl`（含端口冲突处理、管理 header 存钥匙串、出站代理写进服务定义）、卸载、MyGo 页面（参考 magpie 页面划分） |
+| M3 多实例 + Codex | — | Smart 策略按订阅额度排序（依赖 `Quoter`）、多实例管理（含代理认证、推理地址覆盖）和 Agent 的实例切换（新写）、`birdie-plugin-codex` 正式版、`plugintest`、插件按模块路径确认（桌面端、`birdied plugins confirm`、`BIRDIE_TRUSTED_PLUGINS`）与安全提示（新写）、构建向导（新写）、`build/Dockerfile`（可参考 magpie 的 `Dockerfile`） |
 | M4 Claude 与扩展 | — | `birdie-plugin-claude`（设计评估后，确定 `SessionAware`）、`pkg/plugin` 发 v1、§3.3 的后置能力按需推进 |
 
 ## 9. 保留的工程实践
@@ -172,7 +175,7 @@ Copilot、Gemini Code Assist、Grok、Antigravity，以及 `provider/migrate*.go
 - **状态文件安全写**：原子 rename、`.bak`、`lastgood`；读失败返回错误，绝不当作空（防止“读不到 → 下次写入把数据清掉”）。
 - **改用户文件可逆**：stash 记原值、applied 记自己写了什么、漂移检测、只删自己写的部分。
 - **扩展点写明失败策略**：只读或增强类 fail-open（路由策略、观察者），安全类 fail-closed（脱敏、限额）。
-- **用测试守边界**：参照 `TestPluginsImportOnlyCore`，守住 Daemon 不 import 桌面端；桌面端不 import Daemon 和 `pkg/plugin`（只能用 `pkg/plugin/decl`）；`pkg/plugin` 模块不依赖主仓库；`birdied` 不含 MyGo（见 architecture.md §7）。插件依赖图里不能有主仓库模块，这条由 `birdie-build` 在构建时检查。
+- **用测试守边界**：参照 `TestPluginsImportOnlyCore`，守住 Daemon 不 import 桌面端；桌面端不 import Daemon 和 `pkg/plugin`（只能用 `pkg/plugin/decl`）；`pkg/plugin` 模块不依赖主仓库；`internal/x` 不依赖 Daemon 和桌面端；`birdied` 不含 MyGo（见 architecture.md §7）。插件依赖图里不能有主仓库模块，这条由 `birdie-build` 在构建时检查。
 - **测试隔离真实用户文件**：`testenv` 的做法。
 - **插件一致性测试**：参照 magpie 的 parity 测试做 `plugintest`。
 - **子系统设计文档 + LESSONS**：每个子系统一份设计文档，行为变化同 PR 更新；magpie 的 `LESSONS.md` 值得在动手前通读一遍，很多坑同样适用（例如 Windows 上的 rename、读失败当作空）。

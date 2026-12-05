@@ -110,7 +110,7 @@
 
 | 模块 | 内容（对应 magpie） |
 | --- | --- |
-| 推理面 | `/v1/chat/completions`、`/v1/responses`、`/v1/messages`、Gemini、`/v1/models`；IR 和协议转换、候选、回退、冷却、亲和、并发（`internal/gateway` 的核心子集） |
+| 推理面 | `/v1/chat/completions`、`/v1/responses`、`/v1/messages`（含 `/v1/messages/count_tokens`）、Gemini、`/v1/models`；IR 和协议转换、候选、回退、冷却、亲和、并发（`internal/gateway` 的核心子集） |
 | 上游 | provider、key、预设、模型目录、路由组（`internal/provider`、`catalog` 的子集）；订阅账号由插件提供（§2.4、§5），Daemon 负责保存凭证并调用插件 |
 | 用量 | 账本和计价（`internal/usage` 的子集） |
 | 扩展 | 插件注册表（订阅上游）；路由策略、Masker、观察者等扩展点。都是 Go 接口加编译期注册，**不移植 pluginrt**（§2.4） |
@@ -129,7 +129,7 @@
 | 管理 header | 桌面端安装服务时执行 `birdied admin-header add <设备名>`，把输出的明文存进系统钥匙串（D17） | 部署者执行 `birdied admin-header add <设备名>`（容器里用 `docker compose exec`），或用 `--admin-header` / 环境变量指定；用户把 header 名和值填进桌面端 |
 | 实际监听地址 | Daemon 每次启动写入 `<data-dir>/runtime.json`，桌面端从这里读 | 同样会写，但桌面端以用户填写的管理地址为准 |
 | HTTPS | 不需要（只有 loopback） | Daemon 不管，由用户的反向代理负责（D13） |
-| 数据目录 | `~/.config/birdie` | `--data-dir`，容器里是 `/data` |
+| 数据目录 | `~/.config/birdie`（Windows 是 `%APPDATA%\birdie`） | `--data-dir`，容器里是 `/data` |
 | 进程管理 | 桌面端安装成用户级服务 | systemd / Docker |
 
 两种情况走的是同一套鉴权流程（§4.3），代码里没有“本地模式”的分支。
@@ -650,6 +650,7 @@ Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新�
 
 - 安装成**用户级服务**：macOS 用 launchd，Linux 用 systemd `--user`，Windows 用任务计划。关掉桌面端，网关继续运行，Agent 不会断。
 - **安装**：桌面端先检查默认端口 3425/3426，被占用（例如本机另一个系统用户也装了 birdie）就另选空闲端口，写进服务参数；然后执行 `birdied admin-header add <本机设备名>`，把明文存进钥匙串（§4.3），再启动服务。
+- **出站代理**：用户级服务拿不到 shell 里的 `HTTPS_PROXY` 等环境变量，从 Finder 启动的桌面端也拿不到。所以本地实例的出站代理由用户在桌面端填写，桌面端把它写进服务定义的环境变量（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`），再重启 Daemon。Daemon 仍然只读环境变量，不探测系统代理（D13）。
 - **启动时探测**：Daemon 每次启动把实际的监听地址写进 `<data-dir>/runtime.json`。桌面端读这个文件得到管理地址，用钥匙串里的管理 header 请求 `/api/v1/info`：
   - 没装：引导安装服务；
   - 版本过旧：只有本地 Daemon 低于桌面端支持的最低版本（`apiVersion` 主版本不受支持，或缺少必需的 capability）时，才要求升级；其他情况只提示有新版本，用户可以忽略。这样桌面端发版不会每次都逼用户升级，尤其是自定义构建的用户；
@@ -683,6 +684,7 @@ birdie/                     # 主仓库：不含任何订阅代码
 │   ├── birdied/            # 干净版 Daemon：只调用 birdied.Main()
 │   ├── birdie-build/       # 构建工具（对应 xcaddy），构建时打印安全提示
 │   └── birdie-desktop/     # 桌面端入口（MyGo）
+├── internal/x/             # Daemon 和桌面端共用的小工具（steady、lastgood、filelock、filememo、lazyre、stall、beat、testenv）
 ├── internal/daemon/        # 只给 Daemon 用
 │   ├── gateway/            # 推理面：IR、协议、路由、回退
 │   ├── provider/  group/  account/  usage/  store/
@@ -715,6 +717,7 @@ birdie-plugin-claude/       # 独立仓库，社区插件（M4）
 - 主仓库不 import 任何插件；插件只依赖 `pkg/plugin` 模块（`birdie-build` 检查依赖图里没有主仓库模块），插件之间不互相 import。
 - `pkg/plugin` 模块不依赖主仓库的任何包。
 - `internal/desktop` 不 import `internal/daemon`，只能通过 `pkg/client` 访问 Daemon；也不 import `pkg/plugin`，只能用 `pkg/plugin/decl` 里的声明类型。
+- `internal/x` 不 import `internal/daemon`、`internal/desktop`，只放与业务无关的小工具。
 - `birdied` 的二进制里不包含 MyGo 和组件库（用 `go list -deps` 检查）。
 
 ## 8. 分期
