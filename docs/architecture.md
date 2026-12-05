@@ -26,17 +26,18 @@
 | D10 | 多实例简化：旧实例上的 API Key 吊销失败只提示，不排队重试；离线实例不能选为目标实例；模型列表只向当前目标实例实时请求，不缓存（§3.1） |
 | D11 | **一个 Agent 同一时间只用一个实例**。不整合多个实例：不做“经本地 Daemon 转发”，Daemon 也不把其他实例当作上游 provider（§3.1、§6.3） |
 | D12 | 桌面端对每个实例可以配置**过反向代理用的额外 header / Basic Auth**，以及**推理地址覆盖**（§2.2、§4.1） |
-| D13 | **Daemon 不处理网络问题**：只提供明文 HTTP，不做 TLS、证书固定、隧道、出口地区检测。HTTPS、对外暴露、防火墙由用户自己解决，例如用 Caddy 反向代理到容器（§4.4） |
+| D13 | **Daemon 不处理网络问题**：只提供明文 HTTP，不做 TLS、证书固定、隧道、出口地区检测。HTTPS、对外暴露、防火墙由用户自己解决，例如用 Caddy 反向代理到容器（§4.4）。出站代理只读环境变量，或按 provider 单独指定，不探测系统代理（§6.1） |
 | D14 | 管理 API 和推理 API **分开端口**，本地和远端都一样（§4.1） |
 | D15 | `birdied` 的两个端口**默认只监听 `127.0.0.1`**，本地和远端相同；对外暴露由部署者显式配置。唯一的例外是官方 Docker 镜像：它用环境变量把容器内的监听地址设为 `0.0.0.0`，暴露范围由端口映射和 compose 网络决定（§4.1、§6.2） |
-| D16 | Daemon 对流式响应关闭反向代理缓冲、长时间无输出时发心跳；日志不记录管理 header 和 API Key（§4.1） |
+| D16 | Daemon 对流式响应关闭反向代理缓冲、长时间无输出时发心跳，流式请求在首字节前的等待有上限；日志不记录管理 header 和 API Key（§4.1） |
+| D36 | 两个端口都提供免认证的 `GET /healthz`，只返回 `instanceId` 和端口类型，用于连通性检测、服务就绪检测和容器健康检查（§4.1） |
 
 **认证**
 
 | # | 决策 |
 | --- | --- |
 | D17 | 管理端口用 **HTTP header 键值**认证：header 名和值由 Daemon 配置，**支持多组**（每台设备一组，可单独撤销），本地和远端同一套。**Daemon 只存哈希**，明文只在生成时出现一次（`birdied admin-header add/rotate` 的标准输出，或 `POST /api/v1/admin-headers` 的响应），不写进文件，也不写进日志；本地实例由桌面端在安装服务时生成，明文存系统钥匙串（§4.3） |
-| D18 | 推理端口用 **API Key** 认证（网关 key，由管理 API 签发和吊销，§4.3） |
+| D18 | 推理端口用 **API Key** 认证（网关 key，由管理 API 签发和吊销，§4.3）。每个 key 归属于签发它的那组管理 header（即设备），清理同名旧 key 只在同一设备内进行 |
 
 **订阅与插件**
 
@@ -49,7 +50,7 @@
 | D23 | **`pkg/plugin` 是独立的 Go module**，单独打 tag，不依赖主仓库。v0 阶段不承诺兼容，M4 用 Claude 订阅桥验证后再发 v1；接口用 Factory + Host 注入，非必需的能力用可选接口（§2.4） |
 | D24 | **插件 id 绑定模块路径**：Daemon 在 `Register` 时根据调用者所在的包确定模块，id 冲突时启动失败（§2.4） |
 | D25 | **所有插件都按社区插件对待**，包括 birdie 团队自己写的；不分官方和非官方，不做“已认证”标记。**每个插件都标注安全提示**；要求用户确认的只有构建和启用两处，其他位置都是静态标记和说明（§2.5） |
-| D26 | **插件按模块路径确认**：新出现的模块要所有者确认后才提供服务；同一模块换版本只提示、不暂停。确认可以在桌面端做，也可以用 `birdied plugins confirm` 或环境变量 `BIRDIE_TRUSTED_PLUGINS`，不依赖桌面端（§2.5） |
+| D26 | **插件按模块路径确认**：新出现的模块要所有者确认后才提供服务；同一模块换版本只提示、不暂停。编进来的插件默认启用，确认是唯一的关口；未确认的插件，Daemon 不调用它的 `Factory`。确认可以在桌面端做，也可以用 `birdied plugins confirm` 或环境变量 `BIRDIE_TRUSTED_PLUGINS`，不依赖桌面端（§2.5） |
 | D27 | **插件不需要改桌面端代码**：插件的界面需求全部以数据声明（授权方式、设置项、额度、状态进度），桌面端用通用组件渲染。官方桌面端适用于任何插件组合，用户只需自己构建 Daemon（§2.6） |
 | D28 | 首次接入 Claude 账号时，Daemon **自动检测并下载** Claude Code（M4，§5.5） |
 
@@ -62,8 +63,8 @@
 | D31 | **M3 提供构建向导**：本机有 Docker 时，桌面端代为构建带插件的本地 `birdied` 并替换（§6.1） |
 | D32 | 本地 Daemon 升级不做监听 socket 交接，等没有进行中的请求再重启（§6.1） |
 | D33 | 桌面端的 bundle id：正式版 **`io.github.jorben.birdie`**，本地 dev 构建 **`io.github.jorben.birdie.dev`**。dev 构建管理一套**独立的本地 Daemon**，和正式版完全隔离；它签发的 API Key 名字后面加 `-dev`（§2.2、§3.1、§6.1） |
-| D34 | **Daemon 是数据目录唯一的写入者**：运维子命令类似 docker CLI，只经本机控制 socket（`<data-dir>/birdied.sock`，靠文件权限授权）请 Daemon 执行，从不自己改文件；Daemon 没在运行或没有权限时报对应的错误。Daemon 不监视文件（§2.3、§4.3） |
-| D35 | **新授权只有两种方式**：`paste`（用户把浏览器最后停留的回调地址或授权码粘贴到桌面端 / 管理面）和可选的 `device`（设备码）。OAuth 授权码类登录一律用 `paste`；**桌面端不监听任何本机回调端口**（§2.6、§5.2） |
+| D34 | **Daemon 是数据目录唯一的写入者**：运维子命令类似 docker CLI，只经本机控制 socket（默认 `<data-dir>/birdied.sock`，靠文件权限授权）请 Daemon 执行，从不自己改文件；Daemon 没在运行或没有权限时报对应的错误。Daemon 不监视文件（§2.3、§4.3） |
+| D35 | **新授权只有两种方式**：`paste`（用户把浏览器最后停留的回调地址或授权码粘贴到桌面端 / 管理面）和可选的 `device`（设备码）。OAuth 授权码类登录一律用 `paste`；**桌面端不监听任何本机回调端口**，只打开 `https://` 的授权地址（§2.6、§5.2） |
 
 ## 1. 与 magpie 的区别
 
@@ -95,7 +96,7 @@
 │         │ 管理 API                   │ 管理 API      Claude Code / │
 │         ▼                           │              Codex / …    │
 │  ┌── birdied（本地）──┐               │                │推理请求   │
-│  │ 127.0.0.1:3425/26 │◀──────────────┼────────────────┘(指向本地时)│
+│  │ 127.0.0.1:3525/26 │◀──────────────┼────────────────┘(指向本地时)│
 │  └───────────────────┘               │                │          │
 └──────────────────────────────────────┼────────────────┼──────────┘
                                        │ 用户自己的反向代理（如 Caddy，可选 HTTPS）
@@ -107,7 +108,7 @@
                               provider / 订阅账号 / 本地模型
 ```
 
-图中每个 Daemon 都有两个端口：推理面（默认 3425，Agent 连，API Key 认证）和管理面（默认 3426，桌面端连，管理 header 认证），见 §4.1。Daemon 自己只说明文 HTTP，远端的 HTTPS 和对外暴露由用户的反向代理负责（D13）。
+图中每个 Daemon 都有两个端口：推理面（默认 3525，Agent 连，API Key 认证）和管理面（默认 3526，桌面端连，管理 header 认证），见 §4.1。Daemon 自己只说明文 HTTP，远端的 HTTPS 和对外暴露由用户的反向代理负责（D13）。默认端口特意不用 magpie 的 3425，迁移期间两者可以在同一台机器上并存。
 
 ### 2.1 Daemon：`birdied`（网关核心）
 
@@ -127,8 +128,8 @@
 
 | | 本地 | 远端 |
 | --- | --- | --- |
-| 推理面监听 `--listen` | `127.0.0.1:3425`（默认）；被占用时由桌面端安装服务时另选端口（§6.1） | 二进制默认同样是 `127.0.0.1:3425`；官方 Docker 镜像在容器内设为 `0.0.0.0:3425`（D15）。怎么对外开放由用户决定（反向代理、端口映射） |
-| 管理面监听 `--admin-listen` | `127.0.0.1:3426`（默认） | 同上 |
+| 推理面监听 `--listen` | `127.0.0.1:3525`（默认）；被占用时由桌面端安装服务时另选端口（§6.1） | 二进制默认同样是 `127.0.0.1:3525`；官方 Docker 镜像在容器内设为 `0.0.0.0:3525`（D15）。怎么对外开放由用户决定（反向代理、端口映射） |
+| 管理面监听 `--admin-listen` | `127.0.0.1:3526`（默认） | 同上 |
 | 管理 header | 桌面端安装并启动服务后执行 `birdied admin-header add <设备名>`，把输出的明文存进系统钥匙串（D17） | 部署者执行 `birdied admin-header add <设备名>`（容器里用 `docker compose exec`），或用 `--admin-header` / 环境变量指定；用户把 header 名和值填进桌面端 |
 | 实际监听地址 | Daemon 每次启动写入 `<data-dir>/runtime.json`，桌面端从这里读 | 同样会写，但桌面端以用户填写的管理地址为准 |
 | HTTPS | 不需要（只有 loopback） | Daemon 不管，由用户的反向代理负责（D13） |
@@ -194,7 +195,7 @@ birdie 订阅插件的做法（D22，参照 Caddy 的模块和 xcaddy）：
 
 - 插件 API 的版本和 birdie 的发版（包括桌面端）脱钩，桌面端发版不会牵动插件；
 - 插件的模块图里没有 MyGo、Onevra 这些桌面端依赖；插件仓库的 `go.mod` 也不必跟着主仓库要求 Go 1.27.3（最终构建 `birdied` 时仍用主仓库要求的工具链）；
-- 主仓库开发时用 `go.work` 或 `replace` 指向本地目录。
+- 主仓库开发时用 `go.work` 指向本地目录，不在 `go.mod` 里写 `replace`：带 `replace` 的模块没法用 `go install …@版本` 安装（`build/Dockerfile` 就是这样装 `birdie-build` 的），把它当依赖的构建也会忽略这条 `replace`（M1 计划 §9.4）。
 
 接口覆盖订阅上游要做的所有事，宿主能力通过 `Host` 注入：
 
@@ -210,6 +211,14 @@ type Host interface {
     HTTPClient() *http.Client                 // 遵循 HTTPS_PROXY 等环境变量
     Settings(account string) Settings         // 账号设置，schema 由 Info 声明（§2.6）
     Progress(account string, p decl.Progress) // 推送 SSE plugin.progress
+}
+
+// Credential 由 Daemon 加密保管，每次调用时传给插件
+type Credential struct {
+    Account string // Daemon 分配的账号 id，由 Daemon 填写；插件用它调用 Host.Settings / Host.Progress
+    Subject string // 厂商一侧稳定的账号标识（如用户 id），插件在 Finish 里填写；Daemon 据此判断是不是同一个账号
+    Display string // 显示名（如邮箱）
+    Data    []byte // 插件自己定义的内容（token 等），Daemon 不解析
 }
 
 type Plugin interface {
@@ -231,6 +240,7 @@ type SessionAware interface{ /* M4 设计 Claude 订阅桥时确定（§5.4） *
 
 凭证由 Daemon 统一保管，插件不自己保存：
 
+- 账号按（插件 id，`Subject`）识别：`Finish` 返回的 `Subject` 和已有账号相同时，更新那个账号的凭证，不新建。重新授权就是这样完成的（§5.2）。
 - 同一账号的 `Refresh` 由 Daemon 串行执行（single-flight）；新凭证原子写盘之后才用于后续请求，避免 refresh token 轮换时丢失。
 - `Do` 返回 `plugin.ErrUnauthorized` 时，Daemon 刷新一次再重试；只有在还没向客户端写出响应时才重试。
 - 其他错误用 `pkg/plugin` 里的统一错误类型（需要重新授权、额度用完、厂商拒绝……），桌面端据此显示（§2.6）。
@@ -282,7 +292,7 @@ func main() { birdied.Main() }
 
 | 方式 | 需要 | 产出 |
 | --- | --- | --- |
-| A. Docker → 镜像 | Docker | 自定义 `birdied` 镜像，用于远端部署 |
+| A. Docker → 镜像 | Docker（BuildKit） | 自定义 `birdied` 镜像，用于远端部署 |
 | B. Docker → 本机二进制 | Docker（BuildKit） | 任意平台的 `birdied` 二进制（macOS / Windows / Linux），用于本地实例或不用容器的服务器 |
 | C. 本机 Go | Go 1.27.x | 直接运行 `birdie-build` |
 
@@ -291,21 +301,27 @@ func main() { birdied.Main() }
 ```dockerfile
 # build/Dockerfile（示意）
 ARG GO_IMAGE=golang:1.27.3-bookworm
-FROM ${GO_IMAGE} AS build
+# 构建阶段跑在构建机自己的架构上，靠 Go 交叉编译产出目标平台的二进制
+FROM --platform=$BUILDPLATFORM ${GO_IMAGE} AS build
+# 目标平台由 BuildKit 填入（docker build --platform，默认是构建机的平台）
+ARG TARGETOS
+ARG TARGETARCH
 # BIRDIE_VERSION 可以不填：默认取 build/VERSION（发布时写入，和 tag 一致）
 ARG BIRDIE_VERSION=""
 # PLUGINS：空格分隔的 module@version；非空时 ACCEPT_COMMUNITY_PLUGINS 必须为 yes
 ARG PLUGINS=""
 ARG ACCEPT_COMMUNITY_PLUGINS=""
-ARG GOOS=linux
-ARG GOARCH=amd64
+# 不填时跟随目标平台；方式 B 导出其他系统的二进制时才需要指定
+ARG GOOS=""
+ARG GOARCH=""
 COPY VERSION /src/VERSION
 RUN set -eu; \
     TAG="$(cat /src/VERSION)"; V="${BIRDIE_VERSION:-$TAG}"; \
     if [ "$V" != "$TAG" ]; then echo "BIRDIE_VERSION=$V 和构建上下文的版本 $TAG 不一致" >&2; exit 1; fi; \
     env -u GOOS -u GOARCH go install "github.com/jorben/birdie/cmd/birdie-build@$V"; \
     WITH=""; for p in $PLUGINS; do WITH="$WITH --with $p"; done; \
-    CGO_ENABLED=0 birdie-build --birdie "$V" $WITH \
+    GOOS="${GOOS:-$TARGETOS}" GOARCH="${GOARCH:-$TARGETARCH}" CGO_ENABLED=0 \
+      birdie-build --birdie "$V" $WITH \
       --accept-community-plugins="$ACCEPT_COMMUNITY_PLUGINS" \
       --out /out/birdied
 
@@ -317,9 +333,13 @@ FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/birdied /usr/local/bin/birdied
 # 容器内的 127.0.0.1 从容器外访问不到，所以镜像改为监听 0.0.0.0（D15）
-ENV BIRDIE_LISTEN=0.0.0.0:3425 BIRDIE_ADMIN_LISTEN=0.0.0.0:3426
+ENV BIRDIE_LISTEN=0.0.0.0:3525 BIRDIE_ADMIN_LISTEN=0.0.0.0:3526
+# 数据目录用环境变量指定：docker compose exec 进来执行的运维子命令读到同一个值，才找得到 Daemon。
+# 控制 socket 放在容器自己的文件系统里，不放进挂载卷（有些挂载方式不支持 Unix socket）
+ENV BIRDIE_DATA_DIR=/data BIRDIE_CONTROL_SOCKET=/run/birdied/birdied.sock
+RUN mkdir -p -m 0700 /run/birdied
 VOLUME /data
-ENTRYPOINT ["birdied", "serve", "--data-dir", "/data"]
+ENTRYPOINT ["birdied", "serve"]
 ```
 
 ```sh
@@ -342,11 +362,12 @@ docker build --target bin --output type=local,dest=./out \
 - **安全提示在 Docker 里同样生效**：构建不能交互确认，所以 `PLUGINS` 非空而 `ACCEPT_COMMUNITY_PLUGINS` 不是 `yes` 时，`birdie-build` 打印风险说明和插件列表后直接失败。提示也会出现在构建日志里。`PLUGINS` 为空时构建出纯净版。
 - **版本一致**：`BIRDIE_VERSION` 可以不填，默认取构建上下文（tag）里的 `build/VERSION`；填了但和它不一致时构建失败，避免 Dockerfile 和 `birdie-build` 来自不同版本。
 - **跨平台靠 Go 交叉编译**，所以 Daemon 核心和每个插件都必须是纯 Go（`CGO_ENABLED=0`）。这条加进插件约束，`plugintest` 里检查。安装 `birdie-build` 时去掉 `GOOS`/`GOARCH`（`env -u`），保证构建工具本身能在构建容器里运行，交叉编译只作用于最终的 `birdied`。
+- **镜像的架构跟随目标平台**：方式 A 的镜像架构由 `docker build --platform` 决定，默认是构建机自己的架构；`GOOS`/`GOARCH` 不填时取同一个目标平台。所以在 ARM 主机（Apple 芯片的 Mac、ARM 的 NAS）上直接构建，得到的是 arm64 镜像和 arm64 二进制，不会把 amd64 二进制装进 arm64 镜像。这依赖 BuildKit 提供的 `TARGETOS`/`TARGETARCH`。
 - **方式 B 产出的 macOS / Windows 二进制没有签名**。在本机生成的文件不带“来自网络”的标记，本地运行一般不受 Gatekeeper / SmartScreen 拦截；但拷到别的机器上可能会被拦。
 - **网络和私有仓库**：构建时要从 Go 模块代理下载插件，可以用 `--build-arg GOPROXY=...` 换代理；私有插件仓库用 BuildKit 的 `--secret` 传 git 凭证，不写进镜像。
 - **可复现**：`GO_IMAGE` 和 `BIRDIE_VERSION` 固定、插件写明版本时，同样的参数构建出同样的依赖；插件的模块和校验和仍然嵌在二进制里（`go version -m`）。
 
-**5. 运行时开关**：Daemon 配置里一个启用列表，管理 API `GET/PUT /api/v1/plugins`。关掉后，它的账号保留，但模型不再列出，请求返回 404。`GET /api/v1/info` 返回 `build`（`official` 表示纯净版，`custom` 表示 `birdie-build` 构建）和 `plugins`：每个编进来的插件的模块路径、版本和校验和。这些信息由 Daemon 用 `runtime/debug.ReadBuildInfo()` 从自身二进制里读出，不是插件自己报的。**插件 id 也绑定到模块（D24）**：`Register` 时 Daemon 用 `runtime.Caller` 取得调用者的包路径，按最长前缀匹配到 BuildInfo 里的模块，记下“id → 模块路径”；两个模块注册同一个 id 时启动失败，并列出这两个模块。这样插件既不能冒充别的模块，也不能抢占别的插件的 id。桌面端只显示实际存在的插件。
+**5. 运行时开关**：编进来的插件默认启用，Daemon 只记录被关掉的那些，管理 API `GET/PUT /api/v1/plugins`。关掉后，它的账号保留，但模型不再列出，请求返回 404。`GET /api/v1/info` 返回 `build`（`official` 表示纯净版，`custom` 表示 `birdie-build` 构建）和 `plugins`：每个编进来的插件的模块路径、版本和校验和。这些信息由 Daemon 用 `runtime/debug.ReadBuildInfo()` 从自身二进制里读出，不是插件自己报的。**插件 id 也绑定到模块（D24）**：`Register` 时 Daemon 用 `runtime.Caller` 取得调用者的包路径，按最长前缀匹配到 BuildInfo 里的模块，记下“id → 模块路径”；两个模块注册同一个 id 时启动失败，并列出这两个模块。这样插件既不能冒充别的模块，也不能抢占别的插件的 id。桌面端只显示实际存在的插件。
 
 **要守住的约束：**
 
@@ -377,7 +398,7 @@ docker build --target bin --output type=local,dest=./out \
 | 位置 | 形式 | 内容 |
 | --- | --- | --- |
 | `birdie-build` 构建时（含桌面端的构建向导） | **确认** | 列出每个要编进来的模块路径和版本，打印上面这段风险说明。终端里交互确认；非交互环境必须带 `--accept-community-plugins=yes`，否则失败 |
-| 启用插件时 | **确认** | 风险说明 + 模块路径和版本。在桌面端的确认框里确认，或在服务器上用 `birdied plugins confirm` / `BIRDIE_TRUSTED_PLUGINS`（见下文） |
+| 新插件确认时（确认后才开始服务，见下文） | **确认** | 风险说明 + 模块路径和版本。在桌面端的确认框里确认，或在服务器上用 `birdied plugins confirm` / `BIRDIE_TRUSTED_PLUGINS`（见下文） |
 | `birdied` 启动日志 | 静态 | `build=custom`，逐个列出插件的模块路径、版本、校验和和确认状态 |
 | 桌面端实例列表 | 静态 | 自定义构建的实例显示“含社区插件 N 个” |
 | 桌面端插件页 | 静态 | 每个插件常驻“社区插件”标记，展示风险说明全文、模块路径、版本、校验和、仓库链接（从模块路径推出） |
@@ -392,6 +413,12 @@ docker build --target bin --output type=local,dest=./out \
   - 部署配置：环境变量 `BIRDIE_TRUSTED_PLUGINS="module@version ..."`（版本写 `*` 表示信任该模块的任意版本），适合用 CI 重建镜像的远端。能改部署配置的人本来就能换掉二进制，所以这种方式没有降低门槛。
 - **同一个模块换了版本**：继续服务，不暂停。Daemon 记下新版本，启动日志打印“v0.3.1 → v0.4.0”，桌面端插件页显示同样的提示和仓库链接。理由：插件代码在进程启动时就已经加载（`init()` 已经执行），重新确认挡不住恶意代码；暂停反而会让无人值守的远端在重建镜像后静默停服。
 
+**确认和启用是两个独立的状态。** 确认回答的是“所有者是否同意这个模块接触账号”，启用是日常的开关（§2.4 第 5 点）：
+
+- 编进来的插件默认启用，所以确认是唯一的关口。用 `BIRDIE_TRUSTED_PLUGINS` 确认的插件在 Daemon 启动后直接提供服务，不需要再有人调用管理 API，无人值守的远端才成立。
+- 未确认的插件，Daemon 不调用它的 `Factory`，也就读不到 `Info()`。`GET /api/v1/plugins` 对它只返回取自 BuildInfo 的模块路径、版本和校验和，确认框里显示的也是这些；名称、图标等插件自己声明的内容，确认之后才读取和显示。
+- 已确认但被关掉的插件：账号保留，模型不列出，请求返回 404。
+
 这样，即使有人替用户构建了一个带插件的 `birdied`，新插件也要等所有者本人确认后才会接触到账号。不过“未确认”只能挡住正常的调用路径，挡不住恶意代码，这一点也写进提示里：**只构建你信任的插件**。
 
 ### 2.6 插件与桌面端：声明式界面（D27）
@@ -402,8 +429,8 @@ docker build --target bin --output type=local,dest=./out \
 
 | 插件的界面需求 | 插件声明什么 | 桌面端怎么处理 |
 | --- | --- | --- |
-| 基本信息 | 名称、描述、图标（SVG，限制大小）、仓库地址 | 插件页和 provider 列表里显示 |
-| 新授权 | 授权方式列表，每种是两类之一（D35）：`paste`（用户粘贴回调地址或授权码）、`device`（设备码，可选）；加一段说明文字 | 两类各有一套通用流程（§5.2）。插件声明了桌面端不认识的类型时，提示“需要更新桌面端” |
+| 基本信息 | 名称、描述、图标（SVG，限制大小）、仓库地址 | 插件页和 provider 列表里显示。图标只当作静态矢量图渲染，不加载外部引用，不执行脚本；文字按纯文本显示 |
+| 新授权 | 授权方式列表，每种是两类之一（D35）：`paste`（用户粘贴回调地址或授权码）、`device`（设备码，可选）；加一段说明文字 | 两类各有一套通用流程（§5.2）。授权地址只接受 `https://`，打开浏览器前显示域名。插件声明了桌面端不认识的类型时，提示“需要更新桌面端” |
 | 账号设置 | 设置项的 schema：字段名、类型（字符串 / 数字 / 布尔 / 枚举 / 密文）、默认值、说明、校验范围 | 用 Onevra 的 Settings / 表单组件自动生成；值保存在 Daemon，密文字段只写不回显 |
 | 额度 | 统一的 `Quota` 结构（插件实现了可选接口 `Quoter` 才有）：若干窗口，每个窗口有名称、已用比例或数量、重置时间 | 通用的额度卡片和图表 |
 | 后台任务进度 | 账号状态 + 通用进度事件（标题、百分比、说明文字），经 SSE `plugin.progress` 推送 | 通用进度条；例如 Claude 插件下载 Claude Code（§5.5） |
@@ -425,13 +452,13 @@ docker build --target bin --output type=local,dest=./out \
   1. **实例**：下拉列出所有已添加的实例和它们的在线状态。离线实例不能选（D10）。
   2. **模型**：只列出目标实例的模型，例如 `deepseek/deepseek-v4-pro`、`group/daily`。列表打开时实时请求该实例的 `GET /api/v1/models`，不缓存（D10）。
 - 把 Agent 切到另一个实例时，桌面端按顺序：
-  1. 确认新实例的推理地址从本机能连通。地址优先用本机为该实例填写的推理地址覆盖，没有就用 `/api/v1/info` 的 `inferenceURL`（D12）；不带 key 请求 `/v1/models`，得到 401 就算连通。连不通就拒绝并说明原因（例如远端推理端口还在默认的 `127.0.0.1`，或反向代理没配好）。桌面端只做检测，不替用户解决网络问题（D13）；
+  1. 确认新实例的推理地址从本机能连通。地址优先用本机为该实例填写的推理地址覆盖，没有就用 `/api/v1/info` 的 `inferenceURL`（D12）；请求这个地址的 `GET /healthz`（免认证，D36），返回的 `instanceId` 和该实例管理面 `/api/v1/info` 里的一致才算连通。连不通（例如远端推理端口还在默认的 `127.0.0.1`，或反向代理没配好），或者答话的不是这个实例（地址填错、那个端口上是别的服务），都拒绝并说明原因，这样 API Key 不会被写给别的服务。桌面端只做检测，不替用户解决网络问题（D13）；
   2. 用户从新实例的模型列表里选主模型；
-  3. 在新实例上为这个 Agent 签发 API Key，名字固定为 `<设备名>/<Agent>`，桌面端的 dev 构建在后面加 `-dev`，即 `<设备名>/<Agent>-dev`（D33）。签发是幂等的：同名的旧 key 先吊销再签新的（§4.3），所以桌面端重装或状态丢失后再接入，也不会在实例上留下孤儿 key；加了后缀，dev 构建签发 key 时也不会把正式版签的吊销掉；
+  3. 在新实例上为这个 Agent 签发 API Key。key 归属于签发它的设备，也就是这次请求所用的那组管理 header，由 Daemon 从认证信息里取，不由桌面端自报（§4.3）。key 的名字是 Agent 名，桌面端的 dev 构建在后面加 `-dev`（D33），这样 dev 构建清理旧 key 时不会把正式版签的吊销掉；界面上显示为 `<设备>/<Agent>`。这一步只签新的，不动同名的旧 key：在同一个实例上重新接入时，Agent 手里正拿着它，要等新配置写成功后再清理；
   4. 改写 Agent 的 base URL、key 和主模型（stash / applied 照常记录）。次要字段（如 Claude Code 的 opus / sonnet / haiku 档位、子 Agent 模型）重置为“跟随主模型”，并提示用户在新实例里重新选择；
-  5. 吊销旧实例上的那个 key。吊销失败（例如旧实例离线）只在界面上提示，列出那个 key 的名字，由用户之后到该实例的 key 列表里手动删除，不排队重试（D10）。
+  5. 清理旧 key。先在新实例上吊销本设备名下同名的其他 key（§4.3），桌面端重装或状态丢失后留下的孤儿 key 也在这一步清掉；没清成的，下次签发后会再清一次。再吊销旧实例上的那个 key，吊销失败（例如旧实例离线）只在界面上提示，列出那个 key 的名字，由用户之后到该实例的 key 列表里手动删除，不排队重试（D10）。
 
-  第 2 步前取消，或者第 3、4 步失败时，Agent 配置保持不变；已经签发的新 key 立即吊销。
+  第 2 步前取消，或者第 3、4 步失败时，Agent 配置保持不变；已经签发的新 key 立即吊销。这时旧 key 还没有被动过，Agent 照常可用。
 - 不同的 Agent 可以用不同的实例：比如 Claude Code 走远端 NAS，Codex 走本机。
 - 目标实例离线时，Agent 配置不变（它的请求会失败），Agents 页标出“目标实例离线”；用户可以手动切到别的在线实例，桌面端不自动切换。
 
@@ -463,24 +490,28 @@ docker build --target bin --output type=local,dest=./out \
 
 | | 推理面 | 管理面 |
 | --- | --- | --- |
-| 参数 | `--listen`，默认 `127.0.0.1:3425` | `--admin-listen`，默认 `127.0.0.1:3426` |
-| 本地 | `127.0.0.1:3425` | `127.0.0.1:3426` |
+| 参数 | `--listen`，默认 `127.0.0.1:3525` | `--admin-listen`，默认 `127.0.0.1:3526` |
+| 本地 | `127.0.0.1:3525` | `127.0.0.1:3526` |
 | 远端 | 二进制默认仍是 `127.0.0.1`，Docker 镜像在容器内是 `0.0.0.0`；对外开放由用户决定（§4.4） | 同左 |
-| 只接受 | 推理路由；`/api/*` 一律 404 | `/api/v1/*`；推理路由一律 404 |
+| 只接受 | 推理路由和 `/healthz`；`/api/*` 一律 404 | `/api/v1/*` 和 `/healthz`；推理路由一律 404 |
 | 凭证 | API Key | 管理 header |
 
 **默认只监听本机（D15）**：两个端口默认都只监听 `127.0.0.1`，本地和远端一样；官方 Docker 镜像是唯一的例外（容器内监听 `0.0.0.0`，§6.2）。开不开放、开放到哪里、用不用 HTTPS，都由部署者自己决定（D13），Daemon 不强制、不检测。Daemon 启动时在日志里打印两个端口的监听地址。
 
 分开端口的好处：防火墙、反向代理、限流可以按端口分别配置；管理面可以完全不暴露到公网，推理面不受影响；两套凭证在路由层面就隔离开，API Key 拿到管理端口也只会得到 404/401。
 
+**健康检查（D36）**：两个端口都提供免认证的 `GET /healthz`，返回 `{"instanceId":"…","plane":"inference"}`（管理端口是 `"admin"`），不含版本等其他信息。用途：桌面端确认推理地址通向的确实是这个实例（§3.1），安装本地服务后等它就绪，以及反向代理和容器的健康检查。
+
 **经反向代理时的流式响应（D16）**：网络虽然交给用户（D13），下面几件事 Daemon 自己要做好，否则常见的反向代理会把流式响应弄坏：
 
 - 流式响应带 `X-Accel-Buffering: no` 和 `Cache-Control: no-cache`，每个事件写完立即 flush，避免 nginx 一类的代理缓冲住整段回复。
 - 已经开始向客户端输出后，如果上游超过 15 秒没有新内容，发一次心跳：OpenAI / Gemini 格式发 SSE 注释行（`: ping`），Anthropic 格式发 `event: ping`。避免代理因空闲超时断开（例如 Cloudflare 大约 100 秒）。还没开始输出时不发心跳，因为一旦写出响应头就不能再无感切换到下一个候选。
+- 首字节之前没有心跳，所以这一段的总等待要有上限：流式请求从收到到开始输出（排队、换候选、等上游的响应头）最多等 55 秒，超过就中止并返回 `504`。这是实例级设置 `firstByteTimeout`，`0` 表示不限。默认值低于 nginx 默认的 60 秒读超时和 Cloudflare 的约 100 秒，调用方拿到的是网关自己的明确错误，而不是代理的超时页。
+- 非流式请求没有办法保活：整段回复生成完之前不会有任何输出，超过代理的空闲超时就会被断开。经反向代理调用耗时长的模型时用流式，或者调大代理的超时。上面的 55 秒上限不用于非流式请求。
 - 管理面的 SSE（`/api/v1/events`）同样处理。
 - 日志、错误信息、请求记录里一律不出现管理 header 的值和 API Key，只记组名、key 名或前几位。
 
-桌面端只需要记住管理面地址。推理面的对外地址 Daemon 自己无法知道（它在反向代理后面），所以由部署者用 `--public-url`（如 `https://api.example.com`）告诉 Daemon，桌面端从 `GET /api/v1/info` 的 `inferenceURL` 读取；没设置时返回监听地址。同一个实例从不同网络访问时（局域网、Tailscale、公网），一个 `--public-url` 不够用，所以桌面端可以为每个实例填写本机用的推理地址覆盖（D12），优先于 `inferenceURL`。
+桌面端只需要记住管理面地址。推理面的对外地址 Daemon 自己无法知道（它在反向代理后面），所以由部署者用 `--public-url`（如 `https://api.example.com`）告诉 Daemon，桌面端从 `GET /api/v1/info` 的 `inferenceURL` 读取。没设置时，监听的是具体地址就返回它；监听的是通配地址（`0.0.0.0`、`[::]`，官方 Docker 镜像就是这样）时没有可用的地址，`inferenceURL` 为空，桌面端要求用户填写推理地址覆盖（D12），并用管理地址的主机名加 `/api/v1/info` 里的推理端口作为预填值。同一个实例从不同网络访问时（局域网、Tailscale、公网），一个 `--public-url` 不够用，所以桌面端可以为每个实例填写本机用的推理地址覆盖（D12），优先于 `inferenceURL`。
 
 ### 4.2 管理 API 约定
 
@@ -518,8 +549,9 @@ docker build --target bin --output type=local,dest=./out \
 - API Key 由管理 API 签发（`POST /api/v1/keys`）、列出、吊销，Daemon 只保存哈希。每个 key 有名字，可以限定能用的模型。
 - 按各协议客户端的习惯，从这些位置读取：`Authorization: Bearer`（OpenAI、Claude Code 的 `ANTHROPIC_AUTH_TOKEN`）、`x-api-key`（Anthropic）、`x-goog-api-key` 或 `?key=`（Gemini）。
 - 本地实例也要求 API Key，没有 magpie 那种“loopback 免 key”的例外。
-- Agent 指向某个实例时，桌面端先签发一个名为 `<设备名>/<Agent>`（dev 构建是 `<设备名>/<Agent>-dev`）的 key，再写进 Agent 配置；断开或切换实例时吊销（§3.1）。
-- 签发是幂等的：`POST /api/v1/keys` 带 `replace: true` 时，Daemon 在同一个事务里吊销同名的旧 key 再签新的。桌面端重装、状态丢失后再接入同一个 Agent，不会留下孤儿 key。
+- **归属**：每个 key 记录签发它的那组管理 header 的组名（`owner`），由 Daemon 从认证信息里取。组名在实例内唯一（`admin-header add` 遇到同名会报错），所以它就是设备标识；不用桌面端自报的设备名，因为两台电脑的设备名可能相同。界面和日志里 key 显示为 `<owner>/<name>`。几台设备共用同一组管理 header 时会被当成同一台设备，所以每台设备应该各用一组（D17）。
+- Agent 指向某个实例时，桌面端先签发一个名为 `<Agent>`（dev 构建是 `<Agent>-dev`）的 key，再写进 Agent 配置；断开或切换实例时吊销（§3.1）。
+- **清理旧 key 分两步**：`POST /api/v1/keys` 只签发，同一设备下允许暂时有同名的 key；新 key 写进 Agent 配置之后，桌面端调用 `DELETE /api/v1/keys?name=<name>&keep=<新 key 的 id>`，吊销本设备名下同名的其他 key。不在签发时顺手吊销，是因为 Agent 可能正用着那个旧 key，写配置失败时它必须还有效。桌面端重装、状态丢失后再接入同一个 Agent，旧 key 也在这一步清掉，不会留下孤儿 key。
 
 **传输安全不归 Daemon 管（D13）。** 管理 header 和 API Key 在明文 HTTP 上可以被截获，远端部署应由用户用反向代理加 HTTPS（§4.4）。桌面端在管理地址是 `http://` 且不是本机地址时给一句提示，不阻止。
 
@@ -550,10 +582,10 @@ volumes:
 ```
 # Caddyfile
 api.example.com {
-    reverse_proxy birdied:3425
+    reverse_proxy birdied:3525
 }
 admin.example.com {
-    reverse_proxy birdied:3426
+    reverse_proxy birdied:3526
 }
 ```
 
@@ -561,7 +593,7 @@ admin.example.com {
 - 推理流和管理面的 SSE 都是 `text/event-stream`，Caddy 的 `reverse_proxy` 对这类响应会立即转发，不用额外配置。
 - 管理面也可以不对公网开放：不写 `admin.example.com` 那段，只在内网或 Tailscale 上访问，或者用 SSH 端口转发。
 - 如果给 `admin.example.com` 加了 Basic Auth 或 Cloudflare Access，在桌面端这个实例的“代理认证”里填上（D12）。`api.example.com` 不要加，Agent 带不了这些 header。
-- **不要把端口映射到所有地址**：不用 Caddy、改用端口映射时，写成 `-p 127.0.0.1:3426:3426`。`-p 3426:3426` 会绑到宿主机的 `0.0.0.0`，而且 Docker 自己写的 iptables 规则会绕过 ufw 等防火墙，明文的管理面就直接暴露到公网了。
+- **不要把端口映射到所有地址**：不用 Caddy、改用端口映射时，写成 `-p 127.0.0.1:3526:3526`。`-p 3526:3526` 会绑到宿主机的 `0.0.0.0`，而且 Docker 自己写的 iptables 规则会绕过 ufw 等防火墙，明文的管理面就直接暴露到公网了。
 - **访问日志里的 key**：Gemini 客户端可能用查询参数 `?key=` 传 API Key。Caddy 默认不记访问日志；如果开启了，用 filter 去掉这个参数：
 
   ```
@@ -573,7 +605,7 @@ admin.example.com {
               }
           }
       }
-      reverse_proxy birdied:3425
+      reverse_proxy birdied:3525
   }
   ```
 
@@ -593,7 +625,7 @@ admin.example.com {
 Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新会话**，和本机 Agent 的登录没有关系，所以不存在 refresh token 互相顶掉的问题。桌面端只负责“浏览器那一侧”：
 
 ```
-桌面端 POST /api/v1/accounts/authorize {plugin, method}
+桌面端 POST /api/v1/accounts/authorize {plugin, method, account?}   # account：重新授权时带上
   → Daemon 调插件 Authorize()，PKCE verifier 留在 Daemon
   → 返回 {authId, url, mode, userCode?, instructions}
   → 桌面端在本机浏览器打开 url，按 mode 走通用流程（§2.6）：
@@ -606,11 +638,13 @@ Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新�
 ```
 
 - token 和 PKCE verifier 只存在于 Daemon，桌面端只经手一次性的授权码。单拿授权码没有 verifier 换不到 token，所以粘贴的内容即使泄露，风险也很低。
+- **授权地址只能是 `https://`（D35）**。`url` 是插件给的：Daemon 收到不是 `https://` 的地址直接报错；桌面端自己再检查一遍（远端实例可能是别人构建的），并在打开浏览器前显示域名。否则插件可以让桌面端在用户电脑上打开任意协议的链接，“插件只影响 Daemon”（§2.6）就不成立了。
 - **OAuth 授权码类登录一律用 `paste`（D35）**。厂商的回调地址常常固定为 `localhost`（例如 Codex 的 `http://localhost:1455/auth/callback`，OpenAI 只允许这个端口），浏览器跳过去会显示“无法访问此网站”，但地址栏里已经带着 `code` 和 `state`。用户把整个地址粘贴回来即可，插件从中取出授权码并校验 `state`（`pkg/plugin` 提供解析回调地址的辅助函数）。粘贴框也接受纯授权码，适用于厂商页面直接显示授权码的情况。
   - 好处：本地实例、远端实例、Docker、用 curl 调管理面都是同一套流程，浏览器在哪台电脑上都行；桌面端不监听任何端口，不会和正在 `codex login` 的 Codex CLI 抢 1455，也不会被插件指使去监听任意端口。
   - 代价：用户要手动复制一次地址。桌面端的授权界面先说明“浏览器显示无法访问是正常的，复制地址栏的内容粘贴到这里”；授权码几分钟内过期，过期后重新发起。
   - 不支持的情况：厂商页面用脚本把结果直接 POST 到本机端口、地址栏里什么也不留的登录方式。`pkg/plugin` 不提供这种方式。
 - **`device` 是可选的补充**：厂商支持设备码时，插件可以额外声明它，用户不用复制地址，在服务器场景下体验更好。厂商可能随时关掉设备码（magpie 就遇到过 ChatGPT 暂停接受 Codex 的设备码），此时插件返回统一错误，桌面端提示改用 `paste`。所以授权码类登录的插件必须提供 `paste`，不能只提供 `device`。
+- **重新授权**：账号变成 `needs-reauth` 时，桌面端带上 `account` 再走一遍同样的流程。Daemon 按 `Finish` 返回的 `Subject`（§2.4）识别账号：和 `account` 是同一个就更新它的凭证，设置和用量记录都保留；不是同一个（用户在浏览器里登录了别的账号）就返回 `account_mismatch`，什么都不改。没带 `account` 时，`Subject` 和已有账号相同也是更新，同一个实例里不会出现两个相同的账号。
 - 同一个账号在不同实例上各授权一次，是互相独立的会话，不做跨实例判重。
 
 ### 5.3 桌面端不读取本机凭证（D20）
@@ -653,6 +687,7 @@ Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新�
 | --- | --- |
 | 传输 | 授权码只走管理端口，带管理 header；远端加密由用户的反向代理负责（D13），桌面端对非本机的 `http://` 地址给出提示 |
 | 存储 | Daemon 端加密存储，原子写；API 响应永远不返回凭证原文。加密密钥也在数据目录（0600），所以这层加密只防备份、同步盘、误传等场景下凭证文件单独泄露；能读整个数据目录的人或者任何插件都能解开，不要把它当成访问控制 |
+| 插件交给桌面端的内容 | 授权地址只接受 `https://`，打开前显示域名（§5.2）；图标只当作静态矢量图渲染；说明文字按纯文本显示（§2.6） |
 | 厂商条款 | 订阅上游都是社区插件，主仓库和官方产物都不含订阅代码（D29）；插件可以运行时关闭，新模块确认后才启用；构建和启用时要求确认，授权界面有说明（§2.5）。远端实例用数据中心 IP 发请求，更容易触发厂商风控；新授权界面上写明，由用户自行判断 |
 
 ## 6. 生命周期
@@ -660,18 +695,19 @@ Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新�
 ### 6.1 本地 Daemon
 
 - 安装成**用户级服务**：macOS 用 launchd，Linux 用 systemd `--user`，Windows 用任务计划。关掉桌面端，网关继续运行，Agent 不会断。
-- **安装**：桌面端先检查默认端口 3425/3426，被占用（例如本机另一个系统用户也装了 birdie）就另选空闲端口，写进服务参数；启动服务，等控制 socket 就绪后执行 `birdied admin-header add <本机设备名>`，把明文存进钥匙串（§4.3、D34）。
+- **安装**：桌面端先检查默认端口 3525/3526，被占用（例如本机另一个系统用户也装了 birdie）就另选空闲端口，写进服务参数；启动服务，等控制 socket 就绪后执行 `birdied admin-header add <本机设备名>`，把明文存进钥匙串（§4.3、D34）。
 - **dev 构建的本地 Daemon（D33）**：桌面端的 dev 构建（`io.github.jorben.birdie.dev`）安装和管理自己的一套本地 Daemon，不碰正式版的：
 
   | | 正式版 | dev 构建 |
   | --- | --- | --- |
   | 服务名（launchd label、systemd unit、Windows 任务名） | `io.github.jorben.birdie.daemon` | `io.github.jorben.birdie.dev.daemon` |
   | 数据目录 | `~/.config/birdie`（Windows `%APPDATA%\birdie`） | `~/.config/birdie-dev`（Windows `%APPDATA%\birdie-dev`） |
-  | 默认端口 | 3425 / 3426 | 3435 / 3436 |
+  | 默认端口 | 3525 / 3526 | 3535 / 3536 |
   | 管理 header | 存在正式版的钥匙串条目里 | 存在 dev 构建的钥匙串条目里 |
 
   服务名由 bundle id 加 `.daemon` 得到；数据目录和端口由桌面端写进服务参数（`--data-dir`、`--listen`、`--admin-listen`），`birdied` 本身没有 dev 模式，仍然是同一个二进制（D3）。dev 端口被占用时同样另选空闲端口。这样 dev 构建的安装、升级、`admin-header rotate` 都不会影响正式版的本地实例。
-- **出站代理**：用户级服务拿不到 shell 里的 `HTTPS_PROXY` 等环境变量，从 Finder 启动的桌面端也拿不到。所以本地实例的出站代理由用户在桌面端填写，桌面端把它写进服务定义的环境变量（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`），再重启 Daemon。Daemon 仍然只读环境变量，不探测系统代理（D13）。
+- **出站代理**：用户级服务拿不到 shell 里的 `HTTPS_PROXY` 等环境变量，从 Finder 启动的桌面端也拿不到。所以本地实例的出站代理由用户在桌面端填写，桌面端把它写进服务定义的环境变量（`HTTP_PROXY`、`HTTPS_PROXY`、`ALL_PROXY`、`NO_PROXY`），再重启 Daemon。Daemon 仍然只读环境变量，不探测系统代理（D13）。个别 provider 要走另一个代理或者不走代理时（国内和海外厂商混用很常见），在 provider 上单独指定，优先于环境变量（M1 计划 §6.1），本地和远端都一样。
+- **日志**：`birdied` 默认把日志写到 stderr，由 systemd 或 Docker 收集。但 launchd 要另外指定输出文件，而且不会轮转；Windows 任务计划根本不收集。所以桌面端安装本地服务时带上 `--log-file <data-dir>/logs/birdied.log`，由 Daemon 自己按大小轮转；桌面端的“查看日志”直接读这个文件。
 - **启动时探测**：Daemon 每次启动把实际的监听地址写进 `<data-dir>/runtime.json`。桌面端读这个文件得到管理地址，用钥匙串里的管理 header 请求 `/api/v1/info`：
   - 没装：引导安装服务；
   - 版本过旧：只有本地 Daemon 低于桌面端支持的最低版本（`apiVersion` 主版本不受支持，或缺少必需的 capability）时，才要求升级；其他情况只提示有新版本，用户可以忽略。这样桌面端发版不会每次都逼用户升级，尤其是自定义构建的用户；
@@ -685,7 +721,8 @@ Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新�
 
 - 分发形式：单二进制、Docker 镜像、systemd unit，官方提供的都是纯净版（D29）。要用订阅插件就自己构建二进制或镜像（§2.4）。
 - 网络由用户负责（D13）：要不要对外开放、要不要 HTTPS、走什么反向代理，都由部署者决定，示例见 §4.4。
-- Docker 镜像用环境变量把容器内的监听地址设为 `0.0.0.0`（容器内的 `127.0.0.1` 无法从容器外访问，D15），暴露范围由 compose 网络或端口映射决定。映射端口时写成 `127.0.0.1:3426:3426` 这种形式，见 §4.4。
+- Docker 镜像用环境变量把容器内的监听地址设为 `0.0.0.0`（容器内的 `127.0.0.1` 无法从容器外访问，D15），暴露范围由 compose 网络或端口映射决定。映射端口时写成 `127.0.0.1:3526:3526` 这种形式，见 §4.4。
+- 数据目录放在本地文件系统上。网络共享（SMB、NFS）和部分容器挂载方式上，文件锁和 Unix socket 不一定可靠。官方 Docker 镜像已经把控制 socket 放在容器内（§2.4）；其他部署遇到问题时，用 `--control-socket` 换一个本地路径。
 - 自定义构建的远端实例升级时，桌面端给出方式 A 的构建命令（插件列表取自该实例），不代为构建。
 - 升级独立于桌面端，靠 §4.2 的兼容策略保证可用。
 
@@ -745,14 +782,14 @@ birdie-plugin-claude/       # 独立仓库，社区插件（M4）
 
 | 阶段 | 内容 | 完成标准 |
 | --- | --- | --- |
-| M1 Daemon | `birdied`：推理面核心、**只支持 API Key 类 provider**、路由组、用量、管理 API v1（独立端口）、管理 header（多组）和 API Key 认证、运维子命令；`pkg/plugin` v0 独立模块（接口、Host、注册表）、`pkg/birdied.Main()`、`birdie-build` 构建工具；用一个私有的 Codex 插件原型校验 `pkg/plugin` 接口（不发布） | 手动配置 Agent 后能用；用 curl 加管理 header 能完成所有管理操作；`birdie-build` 能编进 Codex 插件原型，并完成新授权和一次对话 |
+| M1 Daemon | `birdied`：推理面核心、**只支持 API Key 类 provider**、路由组、用量、管理 API v1（独立端口）、管理 header（多组）和 API Key 认证、运维子命令；`pkg/plugin` v0 独立模块（接口、Host、注册表）、`pkg/birdied.Main()`、`birdie-build` 构建工具；用一个私有的 Codex 插件原型校验 `pkg/plugin` 接口（不发布）；并行做一个桌面端技术验证原型（MyGo + Onevra，三个平台，见 [desktop-ui.md](desktop-ui.md) §6） | 手动配置 Agent 后能用；用 curl 加管理 header 能完成所有管理操作；`birdie-build` 能编进 Codex 插件原型，并完成新授权和一次对话；桌面端技术验证有明确结论 |
 | M2 桌面端 + 本地 | MyGo + Onevra 壳、`desktop/ui` 封装、主要页面、本地 Daemon 的安装和升级（端口冲突、`runtime.json`、管理 header 存钥匙串）、本地 Agent 管理（4 个 Agent）；Windows 和 Linux 实机检查 | 新用户只用桌面端就能完成安装、添加 provider、接入 Agent |
 | M3 多实例 + Codex | 多个远端实例的管理、Agent 在实例间切换（先选实例再选模型，API Key 签发与吊销）、Docker 镜像和 Caddy 部署示例文档；`birdie-plugin-codex` 独立仓库：新授权（本地和远端，含粘贴回调地址和可选的设备码两种通用流程，D35）；`plugintest` 一致性测试；插件的确认、启用和各处安全提示（§2.5）；桌面端识别自定义构建、本地实例的构建向导（D31）；实例的代理认证和推理地址覆盖（D12）；`build/Dockerfile`（镜像和任意平台二进制两种产出） | 一个桌面端同时管理本地和两个以上远端实例；不同 Agent 分别使用不同实例的模型；Codex 账号在本地和远端都完成新授权并正常对话；官方产物 `go version -m` 中没有任何插件模块；自定义构建的插件在所有者确认前不提供服务，三种确认方式都可用；有 Docker 的机器上能用构建向导升级带插件的本地实例 |
 | M4 Claude 与扩展 | `birdie-plugin-claude`（订阅桥，先做设计评估，确定 `SessionAware`）、`pkg/plugin` 发 v1、Claude Code 运行时；本地会话解析等按需推进 | Claude 账号在本地和远端都能接入并完成带工具调用的多轮任务 |
 
 ## 9. 待决策事项
 
-已决：D1–D35（见 §0）。
+已决：D1–D36（见 §0）。
 
 仍待决策：
 

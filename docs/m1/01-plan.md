@@ -1,7 +1,7 @@
 # M1 实施计划：Daemon
 
-> 状态：已评审（2026-12-05），第二轮评审的修正已合入，可以开工。
-> 依据：[../architecture.md](../architecture.md)（决策编号 D1–D35 同该文 §0）、[../magpie/10-migration-notes.md](../magpie/10-migration-notes.md)（迁移清单）。本文只把 M1 细化到可以开工的程度，不改动架构结论；和架构文档冲突时以架构文档为准，并回头修正本文。
+> 状态：已评审（2026-12-05），第二轮和第三轮（2026-12-06）评审的修正已合入，可以开工。
+> 依据：[../architecture.md](../architecture.md)（决策编号 D1–D36 同该文 §0）、[../magpie/10-migration-notes.md](../magpie/10-migration-notes.md)（迁移清单）。本文只把 M1 细化到可以开工的程度，不改动架构结论；和架构文档冲突时以架构文档为准，并回头修正本文。
 > 评审时确认的事项汇总在 §12。
 
 ## 1. 目标与范围
@@ -11,25 +11,27 @@
 1. 手动配置 Agent 后能用：把网关地址和 API Key 写进 Claude Code、Codex 等 Agent 的配置，能正常对话，包括流式输出和工具调用。
 2. 用 curl 加管理 header 能完成所有管理操作。
 3. `birdie-build` 能编进 Codex 插件原型，并完成一次新授权和一次对话。
+4. 桌面端技术验证（W14）有明确结论。
 
 ### 1.2 做什么
 
 | 范围 | 内容 |
 | --- | --- |
 | 仓库 | 主 module、独立的 `pkg/plugin` module、`go.work`、CI、依赖规则测试 |
-| 推理面 | Chat Completions、Responses（只做 HTTP）、Anthropic Messages（含 `count_tokens`）、Gemini、`/v1/models`；协议转换；候选、回退、冷却、亲和、并发；路由组和 `auto/<model>`；流式心跳 |
+| 推理面 | Chat Completions、Responses（只做 HTTP）、Anthropic Messages（含 `count_tokens`）、Gemini（含 `countTokens`）、`/v1/models`；协议转换（含推理状态的往返）；候选、回退、冷却、亲和、并发；路由组和 `auto/<model>`；流式心跳 |
 | 上游 | 只有 API Key 类 provider，加 13 个预设；模型目录 |
 | 用量 | 账本和计价，汇总 API |
 | 管理面 | `/api/v1/*` 全部资源、SSE 事件流 |
-| 认证 | 多组管理 header；API Key（幂等签发） |
+| 认证 | 多组管理 header；API Key（归属于签发它的设备，分两步清理同名旧 key） |
 | 运维 | `birdied serve / admin-header / plugins / version` |
 | 插件 | `pkg/plugin` v0、插件宿主、按模块路径确认、`pkg/birdied.Main()`、`birdie-build`；私有的 Codex 插件原型 |
+| 桌面端技术验证 | MyGo + Onevra 原型（W14），和 Daemon 并行做。它不属于 Daemon，但结论决定 M2 能不能按 D5 开工 |
 
 ### 1.3 不做什么
 
 | 不做 | 放到 |
 | --- | --- |
-| 桌面端、本地服务安装、`runtime.json` 以外的桌面集成 | M2 |
+| 桌面端（W14 的技术验证原型除外）、本地服务安装、`runtime.json` 以外的桌面集成 | M2 |
 | `build/Dockerfile`、Docker 镜像、Caddy 部署文档 | M3 |
 | Smart 策略按订阅额度排序、`Quoter` 的界面展示、插件的社区插件提示文案打磨 | M3 |
 | Codex 插件的额度、完整错误映射和发布、`plugintest` 一致性测试套件 | M3（M1 只放一个最小的 `plugintest` 骨架） |
@@ -44,7 +46,7 @@
 | 桌面端 bundle id | 正式版 `io.github.jorben.birdie`，本地 dev 构建 `io.github.jorben.birdie.dev`（D33），dev 构建用独立的本地 Daemon（architecture.md §6.1）。M1 不做桌面端，M2 打包时使用；对 M1 的要求只有一条：`--data-dir`、`--listen`、`--admin-listen` 足以让两套 Daemon 在同一台机器上共存，不引入 dev 模式 |
 | Go 版本 | 主 module `go 1.27.3`（MyGo 的要求，D5）；`pkg/plugin` 声明 `go 1.25`，不让插件仓库跟着抬高要求 |
 | cgo | Daemon 和 `pkg/plugin` 一律 `CGO_ENABLED=0`（D30），CI 用这个设置交叉编译 |
-| 日志 | `log/slog`，默认输出到 stderr，由 systemd、launchd 或 Docker 收集；不自己写日志文件 |
+| 日志 | `log/slog`，默认输出到 stderr，由 systemd 或 Docker 收集。带 `--log-file` 时改写到文件，并自己按大小轮转：launchd 不轮转，Windows 任务计划不收集 stderr，本地服务（M2）要靠它（§4.1） |
 | 第三方依赖 | 尽量少。M1 已知需要：`github.com/klauspost/compress`（解 zstd 请求体，§7.3）。`fsnotify`、`yaml.v3` 到 M2 随 `filememo`、`pkg/edit` 引入。HTTP 路由用标准库 `net/http` 的模式匹配，不引入框架 |
 | 许可 | 移植的 magpie 代码保留原版权声明；仓库根目录加 `THIRD_PARTY_NOTICES`（迁移清单 §10） |
 | 提交 | 沿用现有格式 `type(scope): emoji Subject` |
@@ -121,17 +123,18 @@ birdie/
 
 | 参数 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- | --- |
-| `--listen` | `BIRDIE_LISTEN` | `127.0.0.1:3425` | 推理面（D14、D15） |
-| `--admin-listen` | `BIRDIE_ADMIN_LISTEN` | `127.0.0.1:3426` | 管理面 |
+| `--listen` | `BIRDIE_LISTEN` | `127.0.0.1:3525` | 推理面（D14、D15） |
+| `--admin-listen` | `BIRDIE_ADMIN_LISTEN` | `127.0.0.1:3526` | 管理面 |
 | `--data-dir` | `BIRDIE_DATA_DIR` | macOS / Linux：`$XDG_CONFIG_HOME/birdie`，未设置时 `~/.config/birdie`；Windows：`%APPDATA%\birdie` | |
 | `--cache-dir` | `BIRDIE_CACHE_DIR` | `<data-dir>/cache` | 模型目录缓存等可以重新下载的文件 |
-| `--control-socket` | `BIRDIE_CONTROL_SOCKET` | `<data-dir>/birdied.sock` | 本机控制 socket（§5.4）。Unix socket 路径有长度上限（macOS 104 字节、Linux 108 字节），自定义的 `--data-dir` 很长时用它换一个短路径；超长时启动报错并给出提示 |
-| `--public-url` | `BIRDIE_PUBLIC_URL` | 空，此时 `inferenceURL` 返回监听地址 | architecture.md §4.1 |
+| `--control-socket` | `BIRDIE_CONTROL_SOCKET` | `<data-dir>/birdied.sock` | 本机控制 socket（§5.4）。Unix socket 路径有长度上限（macOS 104 字节、Linux 108 字节），自定义的 `--data-dir` 很长时用它换一个短路径；超长时启动报错并给出提示。数据目录所在的文件系统不支持 Unix socket 时也用它挪到本地路径（§4.3） |
+| `--public-url` | `BIRDIE_PUBLIC_URL` | 空，此时 `inferenceURL` 返回监听地址；监听的是通配地址（`0.0.0.0`、`[::]`）时为空 | architecture.md §4.1 |
 | `--admin-header` | `BIRDIE_ADMIN_HEADER` | 空 | 一组 `Name: value`，明文不落盘（§4.3） |
 | — | `BIRDIE_TRUSTED_PLUGINS` | 空 | `module@version ...`，版本可写 `*`（D26） |
 | `--log-level` | `BIRDIE_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
+| `--log-file` | `BIRDIE_LOG_FILE` | 空，只写 stderr | 设置后日志改写到这个文件，按大小轮转（10 MB 一份，保留 3 份），轮转自己实现，不引入依赖。桌面端安装本地服务时会带上它（architecture.md §6.1） |
 | `--shutdown-timeout` | `BIRDIE_SHUTDOWN_TIMEOUT` | `30s` | 收到退出信号后等进行中请求的上限（§4.5） |
-| — | `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`、`NO_PROXY` | — | 出站代理（D13）；前两个都没有时读 `ALL_PROXY` |
+| — | `HTTPS_PROXY`、`HTTP_PROXY`、`ALL_PROXY`、`NO_PROXY` | — | 出站代理（D13）；前两个都没有时读 `ALL_PROXY`。provider 可以单独指定代理，优先于这里（§6.1） |
 
 `--cache-dir` 默认放在数据目录下，而不是系统缓存目录：Docker 只挂一个 `/data` 卷就够了，本地也少一个要清理的位置。
 
@@ -140,7 +143,7 @@ birdie/
 ```
 <data-dir>/
 ├── daemon.lock           # filelock：同一数据目录只能有一个 Daemon（§4.3）
-├── birdied.sock          # 0600，本机控制 socket，Daemon 运行时存在（§5.4）
+├── birdied.sock          # 0600，本机控制 socket，Daemon 运行时存在（§5.4）；可以用 --control-socket 挪走
 ├── runtime.json          # 每次启动写入：实际监听地址、pid、版本、启动时间
 ├── instance.json         # instanceId（第一次启动时生成，之后不变）、创建时间
 ├── secret.key            # 0600，32 字节随机数，用来加密凭证字段（§4.4）
@@ -148,7 +151,7 @@ birdie/
 ├── keys.json             # 0600，推理面 API Key，只存哈希
 ├── providers.json        # 0600，provider 和它们的 key（key 字段加密）
 ├── groups.json           # 路由组
-├── plugins.json          # 插件的启用状态和确认记录
+├── plugins.json          # 被关掉的插件和确认记录
 ├── accounts.json         # 0600，订阅账号（凭证字段加密）
 ├── settings.json         # 实例级设置（少量）
 ├── state/
@@ -156,6 +159,7 @@ birdie/
 │   └── affinity.json     # 亲和记录
 ├── usage/
 │   └── 2026-12.jsonl     # 用量账本，按月分文件
+├── logs/                 # 只在 --log-file 指到这里时存在（桌面端安装的本地服务）
 ├── plugins/<id>/         # Host.DataDir()：每个插件自己的目录
 └── cache/
     └── catalog/          # models.dev 目录缓存
@@ -175,6 +179,8 @@ birdie/
   - 运维子命令不碰锁，也不读写数据文件，只经控制 socket 请 Daemon 执行；Daemon 没在运行或没有权限时直接报错（§5.4）。
   - 所以 Daemon 不需要监视文件变化，改动立即生效。进程内每个文件再各有一把锁。
 - Daemon 运行期间，数据目录里的文件归它所有，不支持手工编辑（会被下一次写入覆盖）。
+- `keys.json` 和 `admin-headers` 多一条规则：每次写入成功后立即更新 `lastgood` 副本，读失败时只回退到这份副本，不用 `.bak`。`.bak` 比当前落后一个版本，回退到它会让刚吊销的 key 或管理 header 重新生效。发生回退时日志里明确警告，提示检查最近的吊销是否还在。
+- 数据目录要放在本地文件系统上：网络共享（SMB、NFS）和部分容器挂载方式上，文件锁和 Unix socket 不一定可靠（没有实测）。控制 socket 可以用 `--control-socket` 单独挪到本地路径，官方 Docker 镜像默认就这样做（architecture.md §2.4）。
 - `state/` 下的运行状态允许丢失：读失败时记日志、当作空，不阻止启动。这是唯一的例外。
 - `usage/*.jsonl` 只追加，每行一条记录；启动时如果最后一行不完整（写到一半断电）就截掉。
 
@@ -186,7 +192,7 @@ birdie/
 
 ```json
 {"version":1,"pid":4242,"birdieVersion":"0.1.0","apiVersion":"0.1",
- "listen":"127.0.0.1:3425","adminListen":"127.0.0.1:3426","startedAt":"2026-12-05T10:00:00Z"}
+ "listen":"127.0.0.1:3525","adminListen":"127.0.0.1:3526","startedAt":"2026-12-05T10:00:00Z"}
 ```
 
 监听地址写实际绑定的地址（参数里写 `:0` 时是系统分配的端口），e2e 测试也靠它找端口。
@@ -200,7 +206,7 @@ laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 
 值是 32 字节随机数的 base64url，熵足够，所以直接用 SHA-256，不用慢哈希。
 
-**`keys.json`**：`id`、`name`（如 `macbook/claude-code`）、`prefix`（明文前 8 位，用于界面和日志）、`hash`、`models`（允许的模型，空表示全部）、`createdAt`。key 的格式是 `bk-` 加 43 个 base64url 字符。
+**`keys.json`**：`id`、`owner`（签发它的那组管理 header 的组名，即设备，§5.2）、`name`（如 `claude-code`；界面和日志里显示为 `<owner>/<name>`，如 `laptop/claude-code`）、`prefix`（明文前 8 位，用于界面和日志）、`hash`、`models`（允许的模型，空表示全部）、`createdAt`。key 的格式是 `bk-` 加 43 个 base64url 字符。
 
 **`providers.json`**：见 §6.1。
 
@@ -219,9 +225,16 @@ laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 | `status` | HTTP 状态码，或错误码 |
 | `probe` | 测试连接等探测请求，不计入花费（§6.4） |
 
+**汇总不扫文件**：Daemon 启动后在后台读一遍保留期内的账本，在内存里按“15 分钟（UTC）× 模型 × provider × key”建立聚合，之后每写一条记录就增量更新。`/usage/summary` 只读这份聚合，建好之前返回 `503 usage_indexing`；只有明细接口 `/usage/records` 读文件。桶取 15 分钟，是因为有的时区相对 UTC 偏移半小时或 45 分钟，按 `tz` 划分一天时桶的边界仍然对得上。
+
 **凭证加密**：provider 的 key 和订阅账号的凭证都以 `enc:v1:<base64>` 的形式存储，用 `secret.key` 做 AES-256-GCM。和 architecture.md §5.6 说的一样，这层加密只防备份、同步盘、误传时文件单独泄露，不是访问控制。provider 的 key 和订阅凭证用同一套机制加密（§12 第 2 条）。
 
-**`plugins.json`**：`enabled`（启用的插件 id 列表）；`confirmed`：每个 id 一条，记录确认时的模块路径、版本、确认方式（`desktop` / `cli`）和时间（D26）。`BIRDIE_TRUSTED_PLUGINS` 只在内存里生效，不写进这个文件。
+`secret.key` 出问题时，既不丢数据，也不把所有者锁在外面：
+
+- 文件存在但读不出：和其他状态文件一样，拒绝启动并说明原因（§4.3）。
+- 文件不在了但已经有密文（例如恢复备份时漏了它），或者某个字段解不开：Daemon 照常启动，否则连管理面都进不去。文件不在时生成新的 `secret.key`；解不开的 provider key 标为 `undecryptable`，需要重新填写，订阅账号变成 `needs-reauth`。原来的密文原样保留，用户重新填写或重新授权时才覆盖；启动日志和对应的管理 API 响应里标出来。
+
+**`plugins.json`**：`disabled`（被关掉的插件 id 列表；编进来的插件默认启用，不在列表里的都是启用，§9.2）；`confirmed`：每个 id 一条，记录确认时的模块路径、版本、确认方式（`desktop` / `cli`）和时间（D26）。`BIRDIE_TRUSTED_PLUGINS` 只在内存里生效，不写进这个文件。
 
 ### 4.5 启动与退出
 
@@ -254,7 +267,8 @@ laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 
 - 读取位置，按顺序：`Authorization: Bearer`、`x-api-key`、`x-goog-api-key`、查询参数 `key`。
 - 校验通过后，请求上下文里带上 key 的 id 和名字，用于用量记录和模型限制。
-- 模型限制：请求的模型不在 key 的 `models` 里时返回 `403`，错误形状按请求的协议。
+- 归属：签发时 Daemon 把这次请求所用管理 header 的组名记为 key 的 `owner`（§5.1），不接受客户端自报。组名在实例内唯一，所以它就是设备标识；按名字清理旧 key（§8.2）只在同一个 `owner` 内进行，两台设备不会互相吊销对方的 key（architecture.md §4.3）。
+- 模型限制：按解析后的规范名检查（§7.2），不在 key 的 `models` 里时返回 `403`，错误形状按请求的协议。
 - 本地实例也要 key，没有 loopback 例外。
 - 日志和请求记录里去掉查询参数 `key`。
 
@@ -296,7 +310,7 @@ laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 
 第一组管理 header 也这样生成：Daemon 在一组 header 都没有时照常启动（管理面一律 `401`），控制 socket 不需要管理 header，所以启动后就能执行 `birdied admin-header add`。桌面端安装本地服务时的顺序因此是：启动服务 → 等控制 socket 就绪 → `admin-header add` → 把明文存进钥匙串（architecture.md §6.1）。
 
-Docker 部署时 `docker compose exec birdied birdied admin-header add laptop` 在同一个容器里执行，数据目录和 socket 都在 `/data`，流程一样。
+Docker 部署时 `docker compose exec birdied birdied admin-header add laptop` 在同一个容器里执行，流程一样。镜像用环境变量指定数据目录（`BIRDIE_DATA_DIR=/data`）和控制 socket（`BIRDIE_CONTROL_SOCKET=/run/birdied/birdied.sock`，在容器内，不在挂载卷上），`exec` 进来的子命令读到同样的值（architecture.md §2.4）。所以这两项必须能用环境变量设置，不能只靠 `serve` 的命令行参数。
 
 ## 6. 上游：provider、预设、模型目录
 
@@ -311,10 +325,11 @@ Docker 部署时 `docker compose exec birdied birdied admin-header add laptop` �
 | `preset` | 来自哪个预设，可以为空 |
 | `endpoints` | 每种协议一个 base URL：`chat`、`responses`、`anthropic`、`gemini`，至少一个 |
 | `keys` | 多个 key：`id`、`name`、`secret`（加密）、`enabled`。本地模型（Ollama、LM Studio）可以没有 key |
-| `models` | 模型列表：从厂商 `/models` 发现的，加上用户手动添加的；每个模型可以禁用。模型 id 按厂商原样保存，可以带 `/` 或 `:`（如 OpenRouter 的 `anthropic/claude-…`、Ollama 的 `qwen3:8b`） |
+| `models` | 模型列表：从厂商 `/models` 发现的，加上用户手动添加的；每个模型可以禁用。模型 id 按厂商原样保存，可以带 `/` 或 `:`（如 OpenRouter 的 `anthropic/claude-…`、Ollama 的 `qwen3:8b`）。不在列表里的模型仍然可以按 `<provider>/<model>` 请求（§7.2），只是没有元数据 |
 | `routing` | key 之间的顺序策略：`order`（默认）/ `rotate` / `smart` |
 | `maxConcurrency`、`queueLimit`、`queueWait` | 每个 key 的并发和排队上限 |
 | `headers`、`extraBody` | 每个请求额外带的 header 和请求体字段 |
+| `proxy` | 这个 provider 的出站代理：空表示跟随环境变量（§4.1）；`direct` 表示不走任何代理；或者一个代理地址（`http://`、`https://`、`socks5://`）。国内和海外厂商混用时，只靠全局的 `HTTPS_PROXY` 加 `NO_PROXY` 很难配。地址里的密码按凭证处理：加密存储，响应里不返回（参照 magpie `Provider.Proxy`） |
 | `priceRate` | 价格倍率，默认 1 |
 | `enabled` | 整个 provider 的开关 |
 | `revision` | 每次修改加一，用于并发修改检测（§8.1） |
@@ -345,9 +360,10 @@ Docker 部署时 `docker compose exec birdied birdied admin-header add laptop` �
 | `POST /v1/responses` | OpenAI Responses（不支持 WebSocket） |
 | `POST /v1/messages` | Anthropic Messages |
 | `POST /v1/messages/count_tokens` | Anthropic token 计数 |
-| `POST /v1beta/models/{call...}` | Gemini：`{call...}` 是 `<模型名>:generateContent` 或 `<模型名>:streamGenerateContent`，由 handler 从末尾拆开 |
+| `POST /v1beta/models/{call...}` | Gemini：`{call...}` 是 `<模型名>:generateContent`、`<模型名>:streamGenerateContent` 或 `<模型名>:countTokens`，由 handler 从末尾拆开 |
 | `GET /v1/models`、`/v1/models/{id...}` | OpenAI 形状的模型列表；带 `anthropic-version` 头时返回 Anthropic 形状 |
 | `GET /v1beta/models` | Gemini 形状的模型列表 |
+| `GET /healthz` | 免认证，返回 `{"instanceId":"…","plane":"inference"}`（D36）。管理端口上也有，`plane` 是 `admin` |
 
 和 magpie 一样，以上路径同时接受不带 `/v1` 的写法（部分客户端把 base URL 写成不带版本号的形式）。`/api/*` 在推理端口上一律 `404`。
 
@@ -365,13 +381,20 @@ Go 标准库的路由通配符必须占满整个路径段，`{model}:generateCon
 | `auto/<model>` | 自动发现组：两个以上 provider 都有的同一模型 |
 | 以上任一 + `:<effort>` | 推理档位后缀：`none` / `low` / `medium` / `high`（`off` 等同 `none`） |
 
-不认识的模型名返回 `404 model_not_found`，错误形状按请求的协议。
+**解析顺序**（推理档位后缀按下面的拆分规则处理）：
+
+1. 和模型列表里的某一项完全相同（上表前四种写法）：就是它。
+2. 第一个 `/` 之前是某个 provider 或插件的 id：交给它，`/` 之后的部分原样作为模型 id 发给上游，即使它不在这个 provider 的模型列表里。厂商的 `/models` 不全、刚出了新模型、端点根本没有 `/models` 时，不用等列表更新就能用；模型存不存在由上游回答。没有目录元数据的模型，用量记为未计价。用户在列表里手动禁用的模型除外，仍然返回 `404`。
+3. 不带已知前缀的裸模型名（Agent 自己发出的后台请求常常这样，例如 Claude Code 的 haiku 档位）：在所有启用的 provider 和插件账号的模型列表里，按模型 id 找完全相同的。只有一个提供它，就路由过去；两个以上提供它，等同 `auto/<model>`。
+4. 都不是：返回 `404 model_not_found`，错误形状按请求的协议。
+
+用量记录的 `requested` 保留客户端原样发来的名字；API Key 的模型限制按解析后的规范名检查（§5.2）；`/v1/models` 只列规范名，不列裸名。参照 magpie `provider/models.go` 的 `resolveIn`。
 
 **拆分规则**：
 
 - provider 前缀按**第一个** `/` 拆：`openrouter/anthropic/claude-…` 是 provider `openrouter` 的模型 `anthropic/claude-…`。
 - 推理档位后缀：只有最后一个 `:` 后面恰好是 `none`、`low`、`medium`、`high`、`off` 之一时，才当作档位；其他情况下 `:` 属于模型名，例如 Ollama 的 `ollama/qwen3:8b`。如果某个模型的 id 本身就以 `:low` 这类结尾，模型列表里的完全匹配优先。
-- Gemini 路径里的 `:generateContent` / `:streamGenerateContent` 先拆掉，再按上面两条解析。
+- Gemini 路径里的 `:generateContent` / `:streamGenerateContent` / `:countTokens` 先拆掉，再按上面两条解析。
 
 ### 7.3 请求主链路
 
@@ -397,11 +420,11 @@ Go 标准库的路由通配符必须占满整个路径段，`{model}:generateCon
 | 步骤 | 内容 | 验收 |
 | --- | --- | --- |
 | G1 透传 | 单 provider、单 key；四种协议同协议原样转发（含流式）；`/v1/models`；`count_tokens` 原样转发到 Anthropic 协议的上游（用真实 Claude Code 验收时它就会调用） | 用 curl 和真实的 Claude Code（指向 Anthropic 协议的 provider）完成一次带工具调用的对话 |
-| G2 IR 与 Chat ↔ Anthropic | 从 magpie `ir.go` 参考改造 IR（`Request`、`Message`、`Part`、`Tool`、`Event`、`Usage`）；`chat.go`、`anthropic.go` 的 parse / render；先非流式再流式；工具调用、推理内容；转发到 Chat 协议上游的流式请求自动加上 `stream_options.include_usage: true`，否则 OpenAI 兼容的上游在流式模式下不返回 token 数，用量全是 0（参照 magpie `chat.go`） | Claude Code 用 Anthropic 协议访问只有 Chat 协议的 provider（如 DeepSeek 的 Chat 端点），完成多轮工具调用 |
-| G3 Responses 与 Gemini | `responses.go`、`gemini.go`；推理档位映射（`effort_*`、`reasoning_*`、`thinking_*` 只取通用部分）；Responses 的 `previous_response_id` 依赖上游保存的历史，网关不保存，转到其他协议时无法还原，遇到时返回 `400` 并说明原因 | Codex（Responses 协议）访问 Chat 协议的 provider，并确认 Codex 在 API Key 模式下不依赖 `previous_response_id`；Gemini CLI 访问 Anthropic 协议的 provider |
+| G2 IR 与 Chat ↔ Anthropic | 从 magpie `ir.go` 参考改造 IR（`Request`、`Message`、`Part`、`Tool`、`Event`、`Usage`）；`chat.go`、`anthropic.go` 的 parse / render；先非流式再流式；工具调用、推理内容；转发到 Chat 协议上游的流式请求自动加上 `stream_options.include_usage: true`，否则 OpenAI 兼容的上游在流式模式下不返回 token 数，用量全是 0（参照 magpie `chat.go`）；推理状态的往返，IR 里留好不透明字段（§7.8） | Claude Code 用 Anthropic 协议访问只有 Chat 协议的 provider（如 DeepSeek 的 Chat 端点），完成多轮工具调用，其中至少一次开着推理 |
+| G3 Responses 与 Gemini | `responses.go`、`gemini.go`；推理档位映射（`effort_*`、`reasoning_*`、`thinking_*` 只取通用部分）；这两种协议的推理状态字段（`encrypted_content`、`thoughtSignature`，§7.8）；Responses 的 `previous_response_id` 依赖上游保存的历史，网关不保存，转到其他协议时无法还原，遇到时返回 `400` 并说明原因 | Codex（Responses 协议）访问 Chat 协议的 provider，并确认 Codex 在 API Key 模式下不依赖 `previous_response_id`；Gemini CLI 访问 Anthropic 协议的 provider |
 | G4 候选与回退 | 多 key 候选；`holdWriter`（确认上游正常前不向客户端写）；失败分类和冷却阶梯（30m → 2h → 8h → 1d → 3d → 1w），写 `state/rests.json`；请求体停滞检测和 HTTP/2 ping | 用假上游模拟 429、5xx、超时、中途断流，验证切换和冷却 |
 | G5 路由组与策略 | 路由组、`auto/<model>`；`routes` 包（`order`、`rotate`、Smart 中与额度无关的部分）；亲和（`state/affinity.json`，会话怎么识别见 §7.7） | 组内成员按策略轮换；同一会话粘在同一个 key 上 |
-| G6 并发与周边 | 每个 key 的并发和排队、patience；流式心跳和代理相关的 header（D16）；`count_tokens` 的估算（上游不是 Anthropic 协议或不支持计数时）；路由 trace；`/api/v1/concurrency` 的进行中请求数 | 15 秒无输出时发心跳；`count_tokens` 在 provider 不支持时返回估算值 |
+| G6 并发与周边 | 每个 key 的并发和排队、patience；流式心跳和代理相关的 header（D16）；流式请求首字节前的等待上限（§7.6）；`count_tokens` 的估算（上游不是 Anthropic 协议或不支持计数时）；Gemini 的 `countTokens`（上游是 Gemini 协议时转发，否则用同一套估算，参照 magpie `gemini.go`）；路由 trace；`/api/v1/concurrency` 的进行中请求数 | 15 秒无输出时发心跳；首字节前超过上限时返回 `504`；`count_tokens` 和 Gemini 的 `countTokens` 在 provider 不支持时返回估算值 |
 
 ### 7.5 协议转换的测试矩阵
 
@@ -410,6 +433,7 @@ Go 标准库的路由通配符必须占满整个路径段，`{model}:generateCon
 - 非流式、流式；
 - 纯文本、工具调用（单个、并行多个）、工具结果回传；
 - 推理内容（有推理的模型）；
+- 推理 + 工具调用的多轮往返：上一轮的推理状态能带回上游；带不回时，请求仍然能被上游接受（§7.8）；
 - 图片输入（base64 和 URL；Claude Code 里贴截图很常见）；
 - 用量字段（输入、输出、缓存读写、推理 token）；
 - 上游错误（400、401、429、500、中途断流）转成客户端协议的错误形状。
@@ -419,7 +443,9 @@ Go 标准库的路由通配符必须占满整个路径段，`{model}:generateCon
 ### 7.6 流式经反向代理（D16）
 
 - 流式响应带 `X-Accel-Buffering: no`、`Cache-Control: no-cache`，每个事件写完立即 flush。
-- 开始输出后，上游超过 15 秒没有新内容时发心跳：Chat、Responses、Gemini 发 SSE 注释 `: ping`，Anthropic 发 `event: ping`。还没开始输出时不发。
+- 开始输出后，上游超过 15 秒没有新内容时发心跳：Chat、Responses、Gemini 发 SSE 注释 `: ping`，Anthropic 发 `event: ping`。还没开始输出时不发。Gemini 的 `streamGenerateContent` 不带 `alt=sse` 时返回的是 JSON 数组流，没法插入注释行，这种情况不发心跳。
+- 首字节之前没有心跳，所以这一段有总的上限：流式请求从收到到开始输出（排队、换候选、等上游的响应头）最多等 `firstByteTimeout`，默认 55 秒，实例级设置，`0` 表示不限。超过时不再尝试新的候选，中止当前的尝试，返回 `504`（按请求协议的错误形状）。默认值低于 nginx 默认的 60 秒读超时。
+- 非流式请求没有办法保活，也不受上面这个上限约束：整段回复生成完之前没有输出，经反向代理调用耗时长的模型时可能被代理断开。这条限制写进部署文档，建议改用流式或调大代理的超时。
 - 管理面的 `/api/v1/events` 同样处理。
 
 ### 7.7 亲和的会话标识
@@ -431,6 +457,28 @@ Go 标准库的路由通配符必须占满整个路径段，`{model}:generateCon
 3. 都没有时，用对话开头（system 和第一条用户消息）的哈希。后面每一轮请求都会原样带上开头，所以同一个对话得到同一个值。
 
 会话标识和调用方 key 的 id 一起组成亲和的键，不同 key 之间不共享。
+
+### 7.8 推理状态的往返
+
+带推理的模型在多轮工具调用里，要求把上一轮的推理状态原样带回来，否则上游会拒绝请求：
+
+| 协议 | 要带回的内容 |
+| --- | --- |
+| Anthropic | thinking 块的 `signature`，以及 `redacted_thinking` 块 |
+| Responses | reasoning 项的 `encrypted_content` |
+| Gemini | 函数调用上的 `thoughtSignature` |
+| Chat | 有的上游要求回传 `reasoning_content` |
+
+这些内容对网关是不透明的，只有原来的上游认得。它决定 IR 的形状，所以不按“厂商怪癖遇到再加”处理，G2 设计 IR 时就定下来（参照 magpie 的 `reasoning_carry.go`、`gemini_signature.go`、`gemini_sigstore.go`）。
+
+IR 的推理 `Part` 带一个不透明字段：来源（上游协议、provider）加原始内容。按下面的顺序处理：
+
+1. **同协议**：原样转发，不经过 IR，状态自然保留。
+2. **客户端协议有位置带回**（Anthropic、Responses、Gemini）：把上游的状态连同来源一起封装，放进客户端协议的对应字段；下一轮请求里取出来，来源和这次要发往的候选一致才还给上游，不一致就不带。
+3. **客户端协议没有位置**（Chat Completions）：Daemon 按工具调用的 id 把状态暂存在内存里，有条数上限和过期时间，下一轮按 id 找回。
+4. **找不回来**（Daemon 重启过、已过期、这一轮换了候选）：去掉这段推理，并按上游的要求把请求调整到能被接受的形式（例如这一次请求不开推理），不把注定被拒绝的请求发出去；路由 trace 里记一笔。
+
+亲和（§7.7）让同一个对话尽量落在同一个候选上，所以第 4 种情况应当少见。封装的格式、暂存的上限、各上游具体怎么降级，在 G2 的子系统设计文档里定，并以实测为准。
 
 ## 8. 管理 API v1
 
@@ -448,14 +496,16 @@ Go 标准库的路由通配符必须占满整个路径段，`{model}:generateCon
 
 | 资源 | 方法和路径 | 说明 |
 | --- | --- | --- |
-| 实例信息 | `GET /info` | `version`、`apiVersion`、`capabilities`、`instanceId`（来自 `instance.json`）、`hostname`、`inferenceURL`、`build`（`official` / `custom`）、`plugins`（模块路径、版本、校验和，取自 BuildInfo）、当前请求用的管理 header 组名 |
+| 实例信息 | `GET /info` | `version`、`apiVersion`、`capabilities`、`instanceId`（来自 `instance.json`）、`hostname`、`inferenceURL`、`build`（`official` / `custom`）、`inferenceListen`（推理端口实际监听的地址；`inferenceURL` 为空时桌面端用它的端口拼预填值）、`plugins`（模块路径、版本、校验和，取自 BuildInfo）、当前请求用的管理 header 组名 |
+| 健康检查 | `GET /healthz`（不在 `/api/v1` 下） | 免认证，返回 `{"instanceId":"…","plane":"admin"}`，不含其他信息；推理端口上同样有（§7.1，D36） |
 | 事件 | `GET /events` | SSE，事件类型见 §8.3 |
 | 管理 header | `GET /admin-headers` | 组名、header 名、创建时间 |
 | | `POST /admin-headers` | `{name, header?}`，响应里返回明文，只这一次 |
 | | `POST /admin-headers/{name}/rotate` | 响应里返回新明文 |
 | | `DELETE /admin-headers/{name}` | 不能删除当前请求自己用的那一组，避免把自己锁在外面 |
-| API Key | `GET /keys` | |
-| | `POST /keys` | `{name, models?, replace?}`；`replace: true` 时在同一事务里吊销同名的旧 key 再签新的；响应里返回明文，只这一次 |
+| API Key | `GET /keys` | 每个 key 带 `owner` |
+| | `POST /keys` | `{name, models?}`；Daemon 把这次请求所用管理 header 的组名记为 `owner`（§5.2）。只签发，不动已有的 key，同一 `owner` 下允许暂时有同名的；响应里返回 `id` 和明文，明文只这一次 |
+| | `DELETE /keys?name=&keep=` | 吊销当前 `owner` 名下、名字是 `name`、除 `keep`（一个 key id）以外的所有 key；幂等，返回被吊销的 id 列表。桌面端把新 key 写进 Agent 配置之后调用，清掉旧 key 和重装留下的孤儿 key（architecture.md §3.1、§4.3） |
 | | `DELETE /keys/{id}` | |
 | 预设 | `GET /presets` | |
 | Provider | `GET /providers`、`POST /providers` | |
@@ -469,15 +519,15 @@ Go 标准库的路由通配符必须占满整个路径段，`{model}:generateCon
 | | `GET /concurrency` | 进行中的请求数，桌面端升级本地 Daemon 时据此等空闲（D32） |
 | 用量 | `GET /usage/summary?from=&to=&by=&tz=` | 按天、模型、provider、key 汇总的 token 和花费；`by` 可以组合。`tz` 是 IANA 时区名（如 `Asia/Shanghai`），决定按天汇总时一天从几点算起，默认 UTC；桌面端传自己的时区，因为远端实例常常在另一个时区。没有价格的记录单独计数，标为未计价 |
 | | `GET /usage/records?from=&to=&cursor=&limit=` | 明细，游标分页 |
-| 插件 | `GET /plugins` | 每个编进来的插件：id、模块路径、版本、校验和、启用状态、确认状态、界面声明（`decl`，§9.1） |
+| 插件 | `GET /plugins` | 每个编进来的插件：id、模块路径、版本、校验和、启用状态、确认状态、界面声明（`decl`，§9.1）。未确认的插件没有界面声明，只有取自 BuildInfo 的字段（§9.2） |
 | | `PUT /plugins/{id}` | `{enabled?, confirm?: {module, version}}`；确认时模块和版本必须和正在运行的一致（D26） |
 | 订阅账号 | `GET /accounts` | 插件、显示名、状态（`ready` / `needs-reauth` / `error` …），不含凭证 |
-| | `POST /accounts/authorize` | `{plugin, method}`，返回 `{authId, url, mode, userCode?, instructions}`，`mode` 是 `paste` 或 `device`（architecture.md §5.2、D35）。`device` 方式下 Daemon 在后台等待完成，结果经 SSE `account.changed` 推送，用 curl 时也可以查 `GET /accounts` |
-| | `POST /accounts/authorize/{authId}/paste` | `{input}`：用户粘贴的回调地址（浏览器地址栏里的整个 URL）或纯授权码，原样交给插件的 `Finish`；`state` 不匹配、授权码过期时返回明确的错误码 |
+| | `POST /accounts/authorize` | `{plugin, method, account?}`，返回 `{authId, url, mode, userCode?, instructions}`，`mode` 是 `paste` 或 `device`（architecture.md §5.2、D35）。`account` 是要重新授权的账号 id，新增账号时不带。插件给的 `url` 不是 `https://` 时返回错误，不交给客户端。`device` 方式下 Daemon 在后台等待完成，结果经 SSE `account.changed` 推送，用 curl 时也可以查 `GET /accounts` |
+| | `POST /accounts/authorize/{authId}/paste` | `{input}`：用户粘贴的回调地址（浏览器地址栏里的整个 URL）或纯授权码，原样交给插件的 `Finish`；`state` 不匹配、授权码过期时返回明确的错误码。`Finish` 返回的 `Subject` 和已有账号相同时更新那个账号，不新建；发起时带了 `account` 而 `Subject` 对不上时返回 `account_mismatch`，不改任何东西（§9.1） |
 | | `DELETE /accounts/authorize/{authId}` | 取消授权流程 |
 | | `PUT /accounts/{id}/settings` | 按插件声明的 schema 校验 |
 | | `DELETE /accounts/{id}` | |
-| 设置 | `GET /settings`、`PUT /settings` | 实例级设置，M1 只有少数几项（如用量保留月数） |
+| 设置 | `GET /settings`、`PUT /settings` | 实例级设置，M1 只有少数几项（用量保留月数、`firstByteTimeout` 等） |
 
 ### 8.3 SSE 事件
 
@@ -504,7 +554,12 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 
 **授权**：`Finish(ctx, authID, input)` 的 `input` 在 `paste` 方式下是用户粘贴的原文，在 `device` 方式下为空（插件在 `Finish` 里轮询厂商，直到完成、超时或 ctx 取消）。`pkg/plugin` 提供辅助函数：从回调地址或纯授权码里取出 `code` 并校验 `state`；统一错误里加上“厂商暂不接受设备码”，桌面端据此提示改用 `paste`。
 
-**插件的协议**：`Info` 里声明插件收发哪种协议（`chat` / `responses` / `anthropic` / `gemini` 之一）。网关把请求渲染成这种协议的请求体交给 `Do`，`Do` 返回的 `*http.Response` 也按这种协议解析，所以插件账号和普通 provider 共用 §7 的协议转换。例如 Codex 插件声明 `responses`。这是 W10 第一个要定下的接口点。
+**账号标识**：`Credential` 除了插件自己的内容，还带两个标识（architecture.md §2.4）。
+
+- `Subject`：厂商一侧稳定的账号标识，插件在 `Finish` 里填写。宿主按（插件 id，`Subject`）识别账号：相同就更新原账号的凭证，设置和用量记录都保留，重新授权就是这样完成的；插件返回空的 `Subject` 时 `Finish` 按失败处理。
+- `Account`：宿主分配的账号 id，由宿主填好再传给 `Refresh`、`Models`、`Do`，插件用它调用 `Host.Settings(account)` 和 `Host.Progress(account, …)`。
+
+**插件的协议**：`Info` 里声明插件收发哪种协议（`chat` / `responses` / `anthropic` / `gemini` 之一）。网关把请求渲染成这种协议的请求体交给 `Do`，`Do` 返回的 `*http.Response` 也按这种协议解析，所以插件账号和普通 provider 共用 §7 的协议转换。例如 Codex 插件声明 `responses`。插件协议和上面的账号标识，是 W10 最先要定下的两个接口点。
 
 `pkg/plugin/decl` 放界面声明类型：授权方式（`paste` / `device`，D35）、设置项 schema、`Quota`、`Progress`、错误码。
 
@@ -515,8 +570,10 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | 职责 | 做法 |
 | --- | --- |
 | 注册 | `Register` 时用 `runtime.Caller` 取调用者的包路径，按最长前缀匹配 BuildInfo 里的模块，记下“id → 模块路径”；两个模块注册同一个 id 时启动失败并列出两者（D24） |
-| 确认 | 新模块是 `unconfirmed`，不加载账号、不列模型，请求返回 `plugin_unconfirmed`；同一模块换版本照常服务，启动日志打印版本变化（D26） |
-| 启用 | `plugins.json` 的 `enabled`；关掉后账号保留，模型不列出，请求返回 `404` |
+| 确认 | 新模块是 `unconfirmed`，不加载账号、不列模型，请求返回 `plugin_unconfirmed`；同一模块换版本照常服务，启动日志打印版本变化（D26）。未确认的插件不调用 `Factory`，所以也没有 `Info()`：`GET /plugins` 对它只返回取自 BuildInfo 的模块路径、版本、校验和，确认后才调用 `Factory` 并读取界面声明 |
+| 启用 | 确认和启用是两个独立的状态。编进来的插件默认启用，`plugins.json` 只记被关掉的（`disabled`），所以用 `BIRDIE_TRUSTED_PLUGINS` 确认的插件启动后直接服务，不用再调管理 API；关掉后账号保留，模型不列出，请求返回 `404` |
+| 账号标识 | 按（插件 id，`Subject`）识别账号，相同就更新不新建；调用插件前把账号 id 填进 `Credential.Account`（§9.1） |
+| 授权地址 | `Authorize` 返回的 `url` 不是 `https://` 时按插件错误处理，不交给客户端（architecture.md §5.2） |
 | id 冲突 | 插件 id 和已有 provider 的 id 相同时（例如换了二进制后新编进来的插件），provider 照常服务；插件的账号停用，模型不列出，`GET /plugins` 和启动日志里报 `plugin_id_conflict`。用户把 provider 改名后，插件自动恢复 |
 | 凭证 | 由宿主保存（`accounts.json`，加密）；插件不自己落盘 |
 | 刷新 | 同一账号的 `Refresh` 串行执行（single-flight）；新凭证原子写盘之后才给后续请求用 |
@@ -563,7 +620,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | 协议转换 | §7.5 的矩阵 + golden 文件 |
 | 路由 | 假上游模拟各种失败；冷却阶梯和策略用可控的时钟测试 |
 | 管理 API | 用 `pkg/client` 调用，每个接口至少覆盖成功、`401`、参数错误、`409` |
-| e2e | `test/e2e`：编译并启动真实的 `birdied`（`--listen 127.0.0.1:0`，从 `runtime.json` 读端口），加假上游，走完整流程：生成管理 header → 添加 provider → 签发 key → 四种协议各发一次请求 → 查用量；运维子命令在 Daemon 运行时正常执行，Daemon 停止后和换一个系统用户执行时分别得到对应的错误和退出码；SIGTERM 时进行中的流正常结束 |
+| e2e | `test/e2e`：编译并启动真实的 `birdied`（`--listen 127.0.0.1:0`，从 `runtime.json` 读端口），加假上游，用 `/healthz` 等它就绪，走完整流程：生成管理 header → 添加 provider → 签发 key → 四种协议各发一次请求 → 查用量；运维子命令在 Daemon 运行时正常执行，Daemon 停止后和换一个系统用户执行时分别得到对应的错误和退出码；SIGTERM 时进行中的流正常结束 |
 | 插件 | `test/e2e` 里用一个测试专用的假插件（放在 `test/` 下的独立 module），经 `birdie-build` 编进去，验证注册、确认、授权、请求、panic 隔离 |
 | 真实 Agent | 每个 G 步骤完成后，手动用 Claude Code、Codex、Gemini CLI、OpenCode 各验证一次；步骤记在 `docs/m1/` 的验收笔记里 |
 
@@ -575,18 +632,19 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | --- | --- | --- | --- | --- | --- |
 | W0 | 骨架与 CI | — | S | §3 的目录、`go.mod`、`go.work`、依赖规则测试、CI | 空骨架上 CI 全绿；故意加一条违规 import，依赖测试能报出来 |
 | W1 | 共享工具与存储 | W0 | M | `internal/x/*` 移植、`atomicfile`、`config`、`store`、`daemon.lock`、`instance.json` | 读失败不当作空的测试；Windows 上 rename 竞态测试通过 |
-| W2 | 认证 | W1 | S | `auth`：管理 header 和 API Key 的生成、哈希、校验，`admin-headers` 和 `keys.json` 的读写 | 单元测试：只存哈希、常量时间比较、header 名不区分大小写、同名 key 的 `replace` 在一次写入里完成 |
-| W3 | 管理 API 框架、控制 socket、运维子命令、启停 | W2 | M | 两个 `http.Server`、控制 socket（§5.4）、`birdied admin-header` / `version`、启动和优雅退出（§4.5）、`runtime.json`、`/info`、`/events`、`/admin-headers`、`/keys`、`pkg/api`、`pkg/client` | 新启动的 Daemon 上用 `birdied admin-header add` 生成第一组 header，立即可用；用 curl 完成管理 header 和 key 的全部操作；Daemon 没在运行、没有权限时子命令给出对应的错误和退出码；三个平台上控制 socket 都能用；SIGTERM 时进行中的流正常结束 |
-| W4 | Provider 与预设 | W3 | M | `provider`、预设、`/providers`、`/presets`、`/models`（先不带目录元数据）、测试连接 | 用 curl 从预设添加 provider，自动拉到模型列表；修改 provider 时不带 `secret` 的 key 保留原值 |
-| W5 | 推理面 G1–G3 | W4 | XL | 协议路由、模型名解析、IR、四种协议的转换 | §7.4 G1–G3 的验收 + §7.5 的矩阵 |
-| W6 | 路由 G4–G6 | W5 | L | 候选、回退、冷却、策略、亲和、并发、心跳、trace | §7.4 G4–G6 的验收 |
+| W2 | 认证 | W1 | S | `auth`：管理 header 和 API Key 的生成、哈希、校验，`admin-headers` 和 `keys.json` 的读写 | 单元测试：只存哈希、常量时间比较、header 名不区分大小写；key 记录 `owner`，按名字清理只吊销同一 `owner` 下除 `keep` 以外的 key；`keys.json`、`admin-headers` 读失败时只回退到 `lastgood` |
+| W3 | 管理 API 框架、控制 socket、运维子命令、启停 | W2 | M | 两个 `http.Server`、控制 socket（§5.4）、`birdied admin-header` / `version`、启动和优雅退出（§4.5）、`runtime.json`、`--log-file` 和轮转、`/healthz`（两个端口）、`/info`、`/events`、`/admin-headers`、`/keys`、`pkg/api`、`pkg/client` | 新启动的 Daemon 上用 `birdied admin-header add` 生成第一组 header，立即可用；用 curl 完成管理 header 和 key 的全部操作；Daemon 没在运行、没有权限时子命令给出对应的错误和退出码；三个平台上控制 socket 都能用；SIGTERM 时进行中的流正常结束；`/healthz` 不带任何凭证也返回 `instanceId`；两台设备（两组管理 header）签发同名 key 后各自清理，互不影响 |
+| W4 | Provider 与预设 | W3 | M | `provider`、预设、`/providers`、`/presets`、`/models`（先不带目录元数据）、测试连接、按 provider 的出站代理 | 用 curl 从预设添加 provider，自动拉到模型列表；修改 provider 时不带 `secret` 的 key 保留原值；给 provider 指定代理后请求经它发出，设为 `direct` 时不走环境变量里的代理 |
+| W5 | 推理面 G1–G3 | W4 | XL | 协议路由、模型名解析（含未列出的模型和裸模型名，§7.2）、IR（含推理状态的往返，§7.8）、四种协议的转换 | §7.4 G1–G3 的验收 + §7.5 的矩阵；裸模型名和列表里没有的 `<provider>/<model>` 都能路由 |
+| W6 | 路由 G4–G6 | W5 | L | 候选、回退、冷却、策略、亲和、并发、心跳、首字节前的等待上限、trace | §7.4 G4–G6 的验收 |
 | W7 | 路由组 | W6 | M | `group`、`auto/<model>`、`/groups` | 组和自动发现组都能路由 |
 | W8 | 模型目录 | W4 | M | `catalog`：models.dev 下载和缓存、内置兜底、`/models` 补上元数据 | 断网时用缓存或兜底列表，`/models` 不为空 |
-| W9 | 用量 | W5；计价要等 W8 | M | `usage` 账本（§4.4）、计价、`/usage/*`、SSE `usage` 事件 | 每次尝试一条记录；流式请求的 token 不为 0；花费按目录价格计算；探测请求不计费；按 `tz` 汇总正确 |
-| W10 | 插件宿主 | W6 | L | `pkg/plugin` v0（先定插件协议，§9.1）、`account`、`/plugins`、`/accounts`、`birdied plugins` | 用测试专用的 `main` 引入假插件（§9.4），完成注册、确认（三种方式）、授权（`paste` 和 `device` 两种方式）、请求、panic 隔离 |
+| W9 | 用量 | W5；计价要等 W8 | M | `usage` 账本（§4.4）、计价、`/usage/*`、SSE `usage` 事件 | 每次尝试一条记录；流式请求的 token 不为 0；花费按目录价格计算；探测请求不计费；按 `tz` 汇总正确（包括偏移半小时的时区）；汇总读内存聚合，不扫账本文件 |
+| W10 | 插件宿主 | W6 | L | `pkg/plugin` v0（先定插件协议，§9.1）、`account`、`/plugins`、`/accounts`、`birdied plugins` | 用测试专用的 `main` 引入假插件（§9.4），完成注册、确认（三种方式）、授权（`paste` 和 `device` 两种方式）、重新授权（`Subject` 相同时更新原账号，对不上时返回 `account_mismatch`）、请求、panic 隔离；未确认的插件没有被调用 `Factory`；非 `https://` 的授权地址被拒绝 |
 | W11 | 构建工具与发版流程 | W10 | M | `pkg/birdied.Main()`、`birdie-build`、发版检查（§9.4） | 用 `birdie-build` 编进假插件；`go version -m` 里能看到插件模块，纯净版里没有；本地联调模式能同时替换主 module 和 `pkg/plugin`；`GOWORK=off go build ./...` 通过 |
 | W12 | Codex 原型 | W11 | M | 私有仓库、登录方式核实笔记、接口问题清单 | M1 完成标准第 3 条 |
-| W13 | 收尾 | 全部 | M | e2e 全流程、子系统设计文档、`THIRD_PARTY_NOTICES`、M1 验收笔记 | §1.1 三条完成标准全部通过 |
+| W13 | 收尾 | 全部 | M | e2e 全流程、子系统设计文档、`THIRD_PARTY_NOTICES`、M1 验收笔记 | §1.1 四条完成标准全部通过 |
+| W14 | 桌面端技术验证 | —（接真实 Daemon 的部分等 W3） | M | `spike/desktop/` 下的原型（独立 module，不进 `go.work`，验证完可以删）：侧边栏外壳、provider 表格、用量图表、设置页（[../desktop-ui.md](../desktop-ui.md) §6），加上钥匙串读写、托盘、用户级服务的安装和启动；结论笔记 | macOS、Windows、Linux 各跑一遍，渲染、中文输入法、高 DPI、钥匙串、托盘、服务安装每一项都有明确结论，写进 `docs/m1/` 的笔记；有不通过的项时，在 M2 开工前重新评估 D5 |
 
 依赖关系：
 
@@ -595,6 +653,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 目录：W4 → W8
 用量：W5 → W9（计价部分等 W8）
 插件：W6 → W10 → W11 → W12
+验证：W14（和主线并行）
 收尾：W13
 ```
 
@@ -602,6 +661,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 - W9 的账本写入在 W5 之后就能开始，计价等 W8 完成后补上。
 - W10 的 `pkg/plugin` 接口和 `decl` 不依赖推理面，可以在 W3 之后提前写；接入路由要等 W6。
 - Codex 登录方式的核实（W12 的第一步）不依赖任何代码，可以随时做，越早越好。
+- W14 不依赖 Daemon 的代码：先用假数据做界面，W3 完成后接上真实的管理 API，它对 `pkg/client` 的反馈趁 `apiVersion` 还是 `0.x` 时合入（§8.4）。和 W0–W3 同时起步，越早越好：D4 和 D6 去掉了 Web UI 和 CLI，桌面端是唯一的界面，它做不出来就没有退路。
 
 **自用节点**：W0–W5 完成，再加上 W9 的账本写入（先不计价），就可以把自己的 Agent 指向本地 `birdied` 日常使用。之后的工作包在真实使用中验证，尽早暴露协议转换的问题。
 
@@ -617,6 +677,23 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | 6 | 运维子命令怎么改数据 | 类似 docker CLI：只经本机控制 socket 请 Daemon 执行，从不自己改文件；Daemon 没在运行或没有权限时报对应的错误；`daemon.lock` 只用来保证一个数据目录只有一个 Daemon（§4.3、§5.4，architecture.md D34） | Daemon 是唯一的写入者，不需要监视文件，改动立即生效；控制 socket 靠文件权限授权，第一组管理 header 还不存在时也能用 |
 | 7 | 新授权的方式 | 只有 `paste`（粘贴回调地址或授权码）和可选的 `device`；桌面端不监听本机回调端口（§8.2、§9.1、§9.5，architecture.md D35） | 本地、远端、curl 一套流程；不和 Codex CLI 抢 1455 端口；设备码可能被厂商关闭，只能作补充 |
 
+### 12.1 第三轮评审（2026-12-06）
+
+| # | 事项 | 结论 | 理由 |
+| --- | --- | --- | --- |
+| 8 | 模型名解析 | 已知 provider 前缀下未列出的模型直接透传；裸模型名只有一个 provider 提供时路由过去，多个提供时等同 `auto/<model>`（§7.2） | 厂商的模型列表不全、Agent 的后台请求带裸名，都不该得到 `404`；magpie 的 `resolveIn` 也是这样做的 |
+| 9 | 推理状态的往返 | IR 带不透明的推理状态，按“同协议透传 → 封装带回 → 暂存 → 降级”处理；测试矩阵加上多轮往返（§7.8、§7.5） | 它决定 IR 的形状，后补的成本最高；不带回时多轮工具调用会被上游拒绝 |
+| 10 | API Key 的归属和清理 | key 记录签发它的管理 header 组名（`owner`）；先签发，新配置写成功后再用 `DELETE /keys?name=&keep=` 清理同一设备下的同名旧 key，取代原来的 `replace: true`（§5.2、§8.2，architecture.md §3.1、§4.3） | 桌面端自报的设备名可能重复，两台设备会互相吊销；签发时就吊销旧 key，写配置失败时 Agent 手里的 key 已经失效 |
+| 11 | 账号标识与重新授权 | `Credential` 带 `Subject`（插件填）和 `Account`（宿主填）；`POST /accounts/authorize` 可以带 `account`，`Subject` 对不上时返回 `account_mismatch`（§8.2、§9.1） | 原来 `needs-reauth` 的账号重新授权后是覆盖还是新建没有定义；`Do` 也不知道自己在为哪个账号工作 |
+| 12 | 按 provider 的出站代理 | Provider 加 `proxy` 字段：空、`direct` 或代理地址（§6.1） | 国内和海外厂商混用时只靠全局环境变量很难配；迁移清单本来就写了“provider 配置” |
+| 13 | 健康检查 | 两个端口都提供免认证的 `/healthz`，返回 `instanceId`（§7.1、§8.2，architecture.md D36）；监听通配地址且没设 `--public-url` 时 `inferenceURL` 为空（§4.1） | “401 就算连通”会把别的服务当成目标实例，然后把 key 写过去；`0.0.0.0` 不是能访问的地址 |
+| 14 | 首字节前的等待上限 | 流式请求默认 55 秒（`firstByteTimeout`），超过返回 `504`；非流式请求的限制写进文档（§7.6） | 心跳只覆盖开始输出之后，首字节前可能超过反向代理的空闲超时 |
+| 15 | 插件的确认和启用 | 两个独立的状态；编进来默认启用，`plugins.json` 记 `disabled`；未确认的插件不调用 `Factory`（§4.4、§9.2） | 默认关闭的话，`BIRDIE_TRUSTED_PLUGINS` 确认后仍要有人调 API，无人值守的场景不成立 |
+| 16 | 日志文件 | 加 `--log-file`，自己按大小轮转（§2、§4.1） | launchd 不轮转，Windows 任务计划不收集 stderr，本地服务出问题时会没有日志 |
+| 17 | 默认端口 | 改为 3525 / 3526，dev 构建 3535 / 3536（§4.1） | 原来的 3425 和 magpie 相同，迁移期两者并存会冲突 |
+| 18 | 桌面端技术验证 | 加工作包 W14，和 W0–W3 并行，列入完成标准（§1.1、§11） | 唯一的界面压在很新的 MyGo 和 Onevra 上，此前只编译过，没开过窗口 |
+| 19 | 其他 | Gemini 的 `countTokens`（§7.1、G6）；用量汇总读内存聚合，桶取 15 分钟（§4.4）；`secret.key` 丢失或解密失败时的行为（§4.4）；`keys.json`、`admin-headers` 只回退到 `lastgood`（§4.3）；数据目录放本地文件系统、Docker 镜像用环境变量指定数据目录和控制 socket（§4.3、§5.4） | — |
+
 ## 13. 风险
 
 | 风险 | 对策 |
@@ -627,4 +704,6 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | M1 定下的管理 API 不符合桌面端（M2）的实际需要 | `apiVersion` 在 M2 结束前保持 `0.x`（§8.4）；`pkg/client` 在 M1 就写好，桌面端开发时可以直接用并反馈问题 |
 | Windows 上的文件行为 | `steady`、`lastgood` 原样移植，CI 在 Windows 上跑测试 |
 | Windows 上的 AF_UNIX 控制 socket 和 Unix 上表现不一致 | W3 在 Windows CI 上测；不行就换命名管道，只影响 `internal/daemon/control` |
+| 桌面端做不出来：MyGo 才两个多月，Onevra 自称 experimental 且只有一个主要维护者，而 D4、D6 去掉了 Web UI 和 CLI 这两条退路 | W14 和 W0–W3 并行，在三个平台上验证窗口、输入法、钥匙串、托盘、服务安装；不通过就在 M2 开工前重新评估 D5。管理 API 是普通的 REST + JSON，换界面技术不影响 Daemon |
+| 推理状态跨协议带不回去，多轮工具调用被上游拒绝 | IR 在 G2 就留好不透明字段（§7.8）；矩阵覆盖多轮往返；带不回时降级而不是报错 |
 | Go 1.27.3 的要求让部分贡献者的环境跟不上 | CI 和文档写明版本；`pkg/plugin` 单独声明较低的版本，插件作者不受影响 |

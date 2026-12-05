@@ -76,6 +76,8 @@ Onevra 缺的（表单容器、分页）都能用现有控件拼出来。Lobe My
 | birdie 需要 Go 1.27.3 | Daemon 和桌面端放在同一个 Go module 里，统一使用 1.27.x |
 | 跨平台表现未验证 | M2 里程碑安排 Windows 和 Linux 的实机检查 |
 
-## 6. 后续可以做的验证
+## 6. 技术验证原型（M1 的 W14）
 
-用 Onevra 做一个约 200 行的原型：侧边栏外壳 + provider 表格 + 用量图表 + 设置页，连接本地 Daemon 的 mock API，在 macOS、Windows、Linux 上各跑一遍，确认渲染、输入法和高 DPI 表现。
+已排进 M1，和 Daemon 的 W0–W3 并行做，见 [m1/01-plan.md](m1/01-plan.md) §11 的 W14。
+
+用 Onevra 做一个约 200 行的原型：侧边栏外壳 + provider 表格 + 用量图表 + 设置页，先接假数据，W3 完成后接上真实的管理 API。在 macOS、Windows、Linux 上各跑一遍，确认渲染、中文输入法和高 DPI 表现；同时验证 MyGo 提供的钥匙串读写、托盘，以及用户级服务（launchd、systemd `--user`、Windows 任务计划）的安装和启动。有不通过的项时，在 M2 开工前重新评估 D5。
