@@ -62,6 +62,7 @@
 | D31 | **M3 提供构建向导**：本机有 Docker 时，桌面端代为构建带插件的本地 `birdied` 并替换（§6.1） |
 | D32 | 本地 Daemon 升级不做监听 socket 交接，等没有进行中的请求再重启（§6.1） |
 | D33 | 桌面端的 bundle id：正式版 **`io.github.jorben.birdie`**，本地 dev 构建 **`io.github.jorben.birdie.dev`**。dev 构建管理一套**独立的本地 Daemon**，和正式版完全隔离；它签发的 API Key 名字后面加 `-dev`（§2.2、§3.1、§6.1） |
+| D34 | **Daemon 是数据目录唯一的写入者**：运维子命令类似 docker CLI，只经本机控制 socket（`<data-dir>/birdied.sock`，靠文件权限授权）请 Daemon 执行，从不自己改文件；Daemon 没在运行或没有权限时报对应的错误。Daemon 不监视文件（§2.3、§4.3） |
 
 ## 1. 与 magpie 的区别
 
@@ -127,7 +128,7 @@
 | --- | --- | --- |
 | 推理面监听 `--listen` | `127.0.0.1:3425`（默认）；被占用时由桌面端安装服务时另选端口（§6.1） | 二进制默认同样是 `127.0.0.1:3425`；官方 Docker 镜像在容器内设为 `0.0.0.0:3425`（D15）。怎么对外开放由用户决定（反向代理、端口映射） |
 | 管理面监听 `--admin-listen` | `127.0.0.1:3426`（默认） | 同上 |
-| 管理 header | 桌面端安装服务时执行 `birdied admin-header add <设备名>`，把输出的明文存进系统钥匙串（D17） | 部署者执行 `birdied admin-header add <设备名>`（容器里用 `docker compose exec`），或用 `--admin-header` / 环境变量指定；用户把 header 名和值填进桌面端 |
+| 管理 header | 桌面端安装并启动服务后执行 `birdied admin-header add <设备名>`，把输出的明文存进系统钥匙串（D17） | 部署者执行 `birdied admin-header add <设备名>`（容器里用 `docker compose exec`），或用 `--admin-header` / 环境变量指定；用户把 header 名和值填进桌面端 |
 | 实际监听地址 | Daemon 每次启动写入 `<data-dir>/runtime.json`，桌面端从这里读 | 同样会写，但桌面端以用户填写的管理地址为准 |
 | HTTPS | 不需要（只有 loopback） | Daemon 不管，由用户的反向代理负责（D13） |
 | 数据目录 | `~/.config/birdie`（Windows 是 `%APPDATA%\birdie`） | `--data-dir`，容器里是 `/data` |
@@ -172,6 +173,8 @@ CLI 不是核心，可以去掉：
 | `birdied admin-header list\|add <name>\|remove <name>\|rotate <name>` | 管理各组管理 header（设备丢失时 remove 那一组，其他设备不受影响）。`add` 和 `rotate` 把新值输出到标准输出，只显示这一次；文件里只存哈希（D17） |
 | `birdied plugins list\|confirm <module>@<version>` | 列出编进来的插件和确认状态；在服务器上直接确认插件，不需要桌面端（D26，§2.5） |
 | `birdied version` | 版本和 API 版本 |
+
+这些子命令不需要管理 header（D34）：做法类似 docker CLI，它们经本机控制 socket 请正在运行的 Daemon 执行，改动立即生效，自己从不读写数据文件；Daemon 没在运行或没有权限时报错（`birdied version` 的本地部分除外）。控制 socket 的权限是 0600，能连上它的只有同一系统用户，这些人本来就能读写数据目录。不走管理 API，是因为第一组管理 header 还不存在时没法认证。
 
 代价：没有桌面的服务器上的 Agent，birdie 不会自动接入，需要用户手动把网关地址和 key 写进 Agent 配置。日后有需求时，可以把 LocalHost 包装成一个小 CLI，代码可以直接复用。
 
@@ -501,8 +504,8 @@ docker build --target bin --output type=local,dest=./out \
 - **来源**：`admin-headers` 文件里的各组，加上部署者用 `--admin-header 'Name: value'` 或环境变量 `BIRDIE_ADMIN_HEADER` 传入的一组（明文由部署者自己保管，Daemon 不落盘）。header 名可以自定义，方便配合反向代理的已有约定，默认是 `X-Birdie-Admin-Key`。
 - **第一组怎么来**：Daemon 不自动生成，也不在日志里打印任何值。一组都没有时，管理面一律 401，启动日志提示“运行 `birdied admin-header add <设备名>` 生成第一组”。
   - 远端：部署者在服务器上执行 `birdied admin-header add laptop`（容器里是 `docker compose exec birdied birdied admin-header add laptop`），把输出的 header 名和值填进桌面端；或者直接用 `--admin-header` / 环境变量。
-  - 本地：桌面端安装服务时，以同一用户身份执行 `birdied admin-header add <本机设备名>`，把输出的明文存进系统钥匙串，用户不用手填。钥匙串里的值丢了，桌面端执行 `rotate` 重新生成（本机同一用户本来就能改这个文件）。
-- **生效**：CLI 改文件时持 `filelock`；运行中的 Daemon 监视这个文件，变化后几秒内重新加载，不用重启。
+  - 本地：桌面端安装并启动服务后，以同一用户身份执行 `birdied admin-header add <本机设备名>`，把输出的明文存进系统钥匙串，用户不用手填。钥匙串里的值丢了，桌面端执行 `rotate` 重新生成（本机同一用户本来就能访问数据目录和控制 socket）。
+- **生效**：`birdied admin-header` 经本机控制 socket 请 Daemon 执行，立即生效，不用重启；Daemon 没在运行时报错。Daemon 在一组 header 都没有时也照常启动，所以第一组同样这样生成。Daemon 是数据目录唯一的写入者，不监视文件变化（D34）。
 - **校验**：header 名不区分大小写（HTTP 规定），值的哈希做常量时间比较；任意一组匹配即通过。不匹配一律 401，响应里不说明是名错还是值错。
 - **多组和撤销（D17）**：新设备的那一组可以用 `birdied admin-header add <name>` 生成，也可以由已接入的桌面端调用 `POST /api/v1/admin-headers` 生成后交给新设备。删掉一组（`remove`）就撤销了对应设备，其他设备不受影响。
 - **轮换**：`birdied admin-header rotate <name>` 只换这一组，旧值立即失效；桌面端收到 401 时提示用户更新。
@@ -652,7 +655,7 @@ Daemon 通过插件自己走一遍厂商的登录，得到一份**独立的新�
 ### 6.1 本地 Daemon
 
 - 安装成**用户级服务**：macOS 用 launchd，Linux 用 systemd `--user`，Windows 用任务计划。关掉桌面端，网关继续运行，Agent 不会断。
-- **安装**：桌面端先检查默认端口 3425/3426，被占用（例如本机另一个系统用户也装了 birdie）就另选空闲端口，写进服务参数；然后执行 `birdied admin-header add <本机设备名>`，把明文存进钥匙串（§4.3），再启动服务。
+- **安装**：桌面端先检查默认端口 3425/3426，被占用（例如本机另一个系统用户也装了 birdie）就另选空闲端口，写进服务参数；启动服务，等控制 socket 就绪后执行 `birdied admin-header add <本机设备名>`，把明文存进钥匙串（§4.3、D34）。
 - **dev 构建的本地 Daemon（D33）**：桌面端的 dev 构建（`io.github.jorben.birdie.dev`）安装和管理自己的一套本地 Daemon，不碰正式版的：
 
   | | 正式版 | dev 构建 |
@@ -744,7 +747,7 @@ birdie-plugin-claude/       # 独立仓库，社区插件（M4）
 
 ## 9. 待决策事项
 
-已决：D1–D33（见 §0）。
+已决：D1–D34（见 §0）。
 
 仍待决策：
 

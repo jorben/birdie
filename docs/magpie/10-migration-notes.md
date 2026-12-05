@@ -40,8 +40,8 @@
 | --- | ---: | --- | --- |
 | `lastgood` | 333 | `internal/x/lastgood` | 保留上一份好的状态文件，防止写坏后读成空 |
 | `steady` | 236 | `internal/x/steady` | Windows 上 rename 竞态的处理（本地 Daemon 和桌面端都要跑 Windows）；`lastgood`、`filememo`、`edit` 都依赖它 |
-| `filelock` | 139 | `internal/x/filelock` | 跨进程文件锁。单 Daemon 进程下作用变小，但防止误启两个实例写同一数据目录仍有用；`birdied admin-header`、`birdied plugins confirm` 在 Daemon 运行时改数据文件，也靠它和 Daemon 互斥（D17、D26） |
-| `filememo` | 491 | `internal/x/filememo` | 按文件变化缓存解析结果（依赖 fsnotify）；Daemon 监视 `admin-headers` 文件、变化后重新加载可以用它（D17）；`edit` 也依赖它 |
+| `filelock` | 139 | `internal/x/filelock` | 跨进程文件锁。实现 `daemon.lock`：同一数据目录只能有一个 Daemon。运维子命令不碰锁，只经本机控制 socket 请 Daemon 执行（D34） |
+| `filememo` | 491 | `internal/x/filememo` | 按文件变化缓存解析结果（依赖 fsnotify）；`edit` 依赖它，随 `edit` 在 M2 移植。Daemon 用不到它：运维子命令经控制 socket 交给 Daemon，不需要监视文件（D34） |
 | `lazyre` | 124 | `internal/x/lazyre` | 延迟编译正则；`catalog`、`edit` 依赖它 |
 | `netguard` | 124 | `internal/daemon/gateway` | 网关替调用方下载 URL 时的地址规则（防 SSRF），例如请求里的图片链接要转成 base64 发给不支持 URL 的上游。**不用于 provider 地址**：用户配置的 Ollama、LM Studio 本来就在 `127.0.0.1` 或局域网 |
 | `stall` | 66 | `internal/x/stall` | 下载停滞检测（模型目录下载用）。Claude 插件下载 Claude Code 也需要，但插件不能 import 主仓库（D22），由插件仓库自己复制一份（MIT，66 行） |
@@ -63,7 +63,7 @@
 | **额度与余额** | `provider/balance.go`、`quota*.go`、`window*.go` | 数千行 | `internal/daemon/provider` + `pkg/plugin/decl.Quota` | 订阅窗口的数据形状（插件实现可选接口 `Quoter` 时返回，D23）、自定义余额 URL 的解析思路 | 第一期 API Key provider 不做余额；签到、预热、额度历史、提醒推送后置 |
 | **用量账本** | `internal/usage`、`usageapi`、`probelog` | 约 2.2 万行 | `internal/daemon/usage` | `usage.jsonl` 的记录字段、按目录价格计价、Observer 接口、汇总 API 的 JSON 形状、自发探测请求不计费 | 重写：magpie 的 `usage` 依赖 `plugin`、`sessions`、`provider`，耦合太重；去掉会话聚合、OTLP（后置）、人民币换算、自定义日界线 |
 | **API Key（推理面）** | `internal/access`、`gateway/key_*.go`、`agentOf` 的取 key 逻辑 | 3,902 行（`access`）+ 网关部分 | `internal/daemon/auth` | sha256 存储、按 key 限定模型、各协议取 key 的位置（Bearer、`x-api-key`、`x-goog-api-key`、`?key=`） | 去掉 `magpie` 通用 token 和 `magpie-<agent>` token、loopback 免 key、MCP 权限、OIDC、加入页；新增按名字幂等签发（`<设备名>/<Agent>`，带 `replace: true` 时在同一事务里吊销同名旧 key）；日志和请求记录里去掉 `?key=` 参数（D16） |
-| **管理 header（管理面）** | — | — | `internal/daemon/auth` | — | 新写（D17）：多组、只存哈希（`admin-headers` 文件）、常量时间比较；不自动生成、不在日志里打印，明文只出现在 `birdied admin-header add/rotate` 的标准输出或 `POST /api/v1/admin-headers` 的响应里；CLI 改文件时持 `filelock`，Daemon 监视文件变化后重新加载 |
+| **管理 header（管理面）** | — | — | `internal/daemon/auth` | — | 新写（D17）：多组、只存哈希（`admin-headers` 文件）、常量时间比较；不自动生成、不在日志里打印，明文只出现在 `birdied admin-header add/rotate` 的标准输出或 `POST /api/v1/admin-headers` 的响应里；`birdied admin-header` 只经本机控制 socket 请 Daemon 执行，Daemon 没在运行时报错；Daemon 不监视文件（D34） |
 | **插件宿主** | —（magpie 的 `pluginrt` 不迁，D22） | — | `pkg/plugin`（独立 module）+ `internal/daemon/account` | — | 新写（D26、D23、D24）：`Register(id, Factory)` 和 `Host`（数据目录、日志、HTTP client、设置、进度）；按账号串行刷新，新凭证原子落盘后再用，`ErrUnauthorized` 时刷新一次再重试；`recover` 插件的 panic；用 `runtime.Caller` + BuildInfo 把 id 绑定到模块，id 冲突时启动失败；按模块路径确认（未确认时返回 `plugin_unconfirmed`），支持桌面端、`birdied plugins confirm`、`BIRDIE_TRUSTED_PLUGINS` 三种确认方式 |
 | **`birdie-build` 与 `build/Dockerfile`** | magpie 的 `Dockerfile`（只参考多阶段写法） | — | `cmd/birdie-build`、`build/` | — | 新写（D15、D30）：生成 `main.go`，再 `go mod tidy` + `go build`；参数 `--with`、`--accept-community-plugins`、`--out`；检查插件依赖图里没有主仓库模块、`pkg/plugin` 版本兼容；Dockerfile 校验 `BIRDIE_VERSION` 和 `build/VERSION` 一致，安装构建工具时去掉 `GOOS`/`GOARCH`，运行镜像用 `ENV` 监听 `0.0.0.0` |
 | **管理 API** | `gui/api.go` 等的 `/api/*`（约 300 条路由）、网关的 `/v1/magpie/*`（quotas、usage、route、trace、concurrency、route events）、`settingsapi` | — | `internal/daemon/api` + `pkg/api` | 资源划分可参考；`settingsapi` 的“GUI 和 CLI 走同一个校验入口”模式；`concurrency` 用于升级时等空闲（D32）；路由事件流改成 SSE `/api/v1/events` | 只放到管理端口；契约是 `pkg/api` 的 Go 类型；`apiVersion` 改为 `主版本.次版本`，破坏兼容时新旧主版本并存一个周期（architecture.md §4.2） |
@@ -165,8 +165,8 @@ Copilot、Gemini Code Assist、Grok、Antigravity，以及 `provider/migrate*.go
 
 | 阶段 | 移植 | 参考改造 / 新写 |
 | --- | --- | --- |
-| M1 Daemon | `lastgood`、`steady`、`filelock`、`filememo`、`lazyre`、`netguard`、`stall`、`beat`、精简 `testenv` | 协议 IR 与转换（含 `count_tokens`）、模型目录 `catalog`、路由与回退、路由策略（order、rotate、Smart 中与额度无关的部分）、上游转发、流式心跳、精简 Provider 和预设、路由组（含 `auto/<model>`）、用量账本、API Key、管理 header、管理 API（含 `runtime.json`）、插件宿主和 `pkg/plugin` v0 独立模块、`pkg/birdied.Main()`、`birdie-build`；Codex 插件私有原型（参考 §5.1 的登录和请求部分，用来校验接口） |
-| M2 桌面端 + 本地 | `edit`、`dirent`、`agentenv` | Agent 抽象与生命周期、4 个 Agent（Claude Code 含模型档位字段）、`codexcat`、`daemonctl`（含端口冲突处理、管理 header 存钥匙串、出站代理写进服务定义）、卸载、MyGo 页面（参考 magpie 页面划分） |
+| M1 Daemon | `lastgood`、`steady`、`filelock`、`lazyre`、`netguard`、`stall`、`beat`、精简 `testenv` | 协议 IR 与转换（含 `count_tokens`）、模型目录 `catalog`、路由与回退、路由策略（order、rotate、Smart 中与额度无关的部分）、上游转发、流式心跳、精简 Provider 和预设、路由组（含 `auto/<model>`）、用量账本、API Key、管理 header、管理 API（含 `runtime.json`）、插件宿主和 `pkg/plugin` v0 独立模块、`pkg/birdied.Main()`、`birdie-build`；Codex 插件私有原型（参考 §5.1 的登录和请求部分，用来校验接口） |
+| M2 桌面端 + 本地 | `edit`、`filememo`、`dirent`、`agentenv` | Agent 抽象与生命周期、4 个 Agent（Claude Code 含模型档位字段）、`codexcat`、`daemonctl`（含端口冲突处理、管理 header 存钥匙串、出站代理写进服务定义）、卸载、MyGo 页面（参考 magpie 页面划分） |
 | M3 多实例 + Codex | — | Smart 策略按订阅额度排序（依赖 `Quoter`）、多实例管理（含代理认证、推理地址覆盖）和 Agent 的实例切换（新写）、`birdie-plugin-codex` 正式版、`plugintest`、插件按模块路径确认（桌面端、`birdied plugins confirm`、`BIRDIE_TRUSTED_PLUGINS`）与安全提示（新写）、构建向导（新写）、`build/Dockerfile`（可参考 magpie 的 `Dockerfile`） |
 | M4 Claude 与扩展 | — | `birdie-plugin-claude`（设计评估后，确定 `SessionAware`）、`pkg/plugin` 发 v1、§3.3 的后置能力按需推进 |
 
