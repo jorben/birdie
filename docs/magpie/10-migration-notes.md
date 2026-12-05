@@ -27,7 +27,7 @@
 | `netproxy` 简化、`mtls` 可选 | Daemon 不处理网络：不做 TLS/mTLS、不检测系统代理和出口地区 | D13 |
 | 网关 key（`access`）简化迁移 | 推理面 API Key 和管理面的多组管理 header 都只存哈希，两个端口分开 | D14、D17、D18 |
 | `handoff` 可选 | 舍弃，升级时等空闲再重启 | D32 |
-| 远程 magpie 后置 | 舍弃，由“桌面端管理多个实例 + Agent 选任意实例的模型”取代 | D7、D9 |
+| 远程 magpie 后置 | 舍弃，由“桌面端管理多个实例 + Agent 在实例之间切换”取代；不把远端实例整合成上游 provider | D7、D9、D11 |
 
 
 ## 3. Daemon（主仓库 `internal/daemon`、`pkg/`）
@@ -80,7 +80,6 @@
 | OTLP 导出 | `otlp`（1,112） | 作为内部 Observer 实现 |
 | 联网搜索替身 | `gateway/search*.go`、`gwtool` | 给不能搜索的模型代为搜索 |
 | embeddings / rerank 透传、Ollama 兼容接口 | `gateway/gateway.go` 的 `retrieve`、`ollama*.go` | 实现简单，有需求再加 |
-| 经本地 Daemon 转发 | `provider/remote_magpie.go` 的思路 | D11：本地 Daemon 把远端实例当上游，解决单个 Agent 混用多个实例 |
 
 ## 4. 桌面端（主仓库 `internal/desktop`、`pkg/edit`）
 
@@ -96,7 +95,7 @@
 
 | 模块 | magpie 参考来源 | 参考规模 | birdie 位置 | 保留 | 去掉 / 改动 |
 | --- | --- | ---: | --- | --- | --- |
-| **Agent 抽象与生命周期** | `agent/agent.go`、`agents.go`、`applied.go`、`stash.go` | 约 4,900 行 | `internal/desktop/localhost` | `Agent`/`Field`、Connect / Pick / Drift / Disconnect、`stash.json` 还原、`applied.json` 漂移检测、只改自己写的键 | **每个 Agent 记录目标实例**（D9）；key 改成从目标实例签发的 API Key（名字是 `<设备名>/<Agent>`，幂等签发）；推理地址优先用本机为该实例填写的覆盖地址（D12）；切换实例时签发新 key、吊销旧 key（失败只提示，D10）；同一 Agent 的所有模型字段必须来自同一实例；去掉 `Join`（Codex 用 ChatGPT 登录时的接入方式）、Remote picks、插件 Agent、WSL 孪生 |
+| **Agent 抽象与生命周期** | `agent/agent.go`、`agents.go`、`applied.go`、`stash.go` | 约 4,900 行 | `internal/desktop/localhost` | `Agent`/`Field`、Connect / Pick / Drift / Disconnect、`stash.json` 还原、`applied.json` 漂移检测、只改自己写的键 | **每个 Agent 记录目标实例**（D9）；key 改成从目标实例签发的 API Key（名字是 `<设备名>/<Agent>`，幂等签发）；推理地址优先用本机为该实例填写的覆盖地址（D12）；切换实例时先选实例再选模型，签发新 key、吊销旧 key（失败只提示，D10）；一个 Agent 同一时间只用一个实例，所有模型字段都来自该实例（D11）；去掉 `Join`（Codex 用 ChatGPT 登录时的接入方式）、Remote picks、插件 Agent、WSL 孪生 |
 | **首批 4 个 Agent** | `agent/claude.go`（3,839）、`codex.go`（3,737）、`gemini.go`（288）、`opencode_*.go`（约 4,700） | 约 1.26 万行 | 同上 | 各自的配置文件位置、端点 / key / 模型字段的写法 | Claude Code：去掉 Claude Desktop、`claude-magpie` 启动器、多配置目录、子 Agent 模型、prompt cache / 压缩等高级字段（后置）；Codex：去掉 ChatGPT 登录接入、后台压缩、Ultra 档位等，先只写端点、key、模型和模型目录 |
 | **Codex 模型目录** | `internal/codexcat` | 1,651 | `internal/desktop/localhost` | 给 Codex 写 `model_catalog_json`（上下文窗口、档位等） | 模型元数据改从目标实例的 `/api/v1/models` 读取，不再依赖本地 `catalog`/`settings` |
 | **本地 Daemon 服务管理** | `internal/daemon`（launchd / systemd）、`autostart` | 1,891 | `internal/desktop/daemonctl` | 安装为用户级服务、状态以系统记录为准（不存在设置里） | 新增 Windows 任务计划；安装时处理端口冲突，执行 `birdied admin-header add` 并把明文存进钥匙串（D17）；从 `runtime.json` 读实际地址；只有低于最低支持版本才要求升级；升级时等空闲再重启（D32）；识别自定义构建，不用纯净版覆盖（D29） |
@@ -104,7 +103,7 @@
 | **卸载** | `internal/uninstall` | 576 | `internal/desktop` | 先还原所有 Agent，再删除自己的文件 | 只处理本机 Agent 和本地 Daemon |
 | **子进程** | `internal/proc` | 5,737 | `internal/desktop/localhost` | Windows 上运行命令不弹控制台窗口 | 只保留探测 Agent CLI 版本、执行 `birdied admin-header add`、构建向导运行 `docker build` 所需的最小部分 |
 | **授权回调落地页** | `internal/signinpage` | 63 | `internal/desktop` | `loopback` 授权完成后浏览器看到的页面 | 文案和样式换成 birdie 的 |
-| **页面与交互** | `internal/gui`（5.1 万行 Go + 15 MB 前端）、`docs/subsystems/gui-shell.md` | — | `internal/desktop/pages` | 页面划分（Agents、Providers、路由组、Routing、Usage、设置）、模型选择器、路由页的实时展示、Usage 的汇总视图，作为 MyGo 页面的交互参考 | 代码一行不迁：WebView + 原生 JS 换成 MyGo 原生 UI（D5）；新增实例列表（含代理认证和推理地址覆盖，D12）、当前实例切换器、跨实例模型选择器、插件页的社区插件标记和启用确认（D7、D9、D25） |
+| **页面与交互** | `internal/gui`（5.1 万行 Go + 15 MB 前端）、`docs/subsystems/gui-shell.md` | — | `internal/desktop/pages` | 页面划分（Agents、Providers、路由组、Routing、Usage、设置）、模型选择器、路由页的实时展示、Usage 的汇总视图，作为 MyGo 页面的交互参考 | 代码一行不迁：WebView + 原生 JS 换成 MyGo 原生 UI（D5）；新增实例列表（含代理认证和推理地址覆盖，D12）、当前实例切换器、Agent 的目标实例选择（模型选择器只列目标实例的模型）、插件页的社区插件标记和启用确认（D7、D9、D25） |
 
 ## 5. 社区插件（独立仓库，D22、D25）
 
@@ -139,7 +138,7 @@ Copilot、Gemini Code Assist、Grok、Antigravity，以及 `provider/migrate*.go
 | 插件体系 | `pluginrt`、`plugins/*`、`plugin`（Bun 宿主、`host.js`）、`middleware`、`jsmod`、`agentplug`、`coderun`、`gwtool`、`gwbudget` | D21、D22：订阅插件走 Caddy 式构建；内部扩展点直接用 Go 接口；不提供 JS 扩展 |
 | 界面与入口 | `gui`、`tui`、`cli`、`uilang`、`applog`、`omarchy`、`fonts`、`shortcut`、`webview2env`、`rosetta`、`winarm`、`conptypair`、`h264`、`ccswitchlink`、`notices` 的 GUI 部分 | D4、D5、D6：唯一的界面是 MyGo 桌面端，不做 CLI 和 Web UI |
 | 网络 | `mtls`、`oidc`、`handoff`、`egress`、`gateway/lan.go`、TLS/HTTPS 选项、`netproxy` 的系统代理探测 | D13、D32 |
-| 多机与云端 | 远程 magpie（`provider/remote*.go`、`gateway/remote*.go`）、`davsync`、`backup`、`groupshare`、`libshare`、`site/`、`stats`、`iconproxy` | D7、D9 取代远程 magpie；同步、分享、遥测不在范围内 |
+| 多机与云端 | 远程 magpie（`provider/remote*.go`、`gateway/remote*.go`）、`davsync`、`backup`、`groupshare`、`libshare`、`site/`、`stats`、`iconproxy` | D7、D9 取代远程 magpie，不做实例间转发（D11）；同步、分享、遥测不在范围内 |
 | Agent 周边 | `library`、MCP Hub、`mcpauth`、`memory`、`memdistill`、`memembed`、`claudemem`、`artifact`、`sessions`、`fasttools`、`imagemcp`、`browsermcp`、`browserext`、`settingsmcp`、`tuidrive`、`tuihelper`、`tune`、`profile`、其余约 90 个 Agent、WSL（`agent/wsl.go`、`wslrun`）、`desktopdir`、`desktopiso`、`cliupdate` | 超出“网关核心 + 基本 Agent 接入”的范围 |
 | 网关附加能力 | 识图、生图 / 视频 / 语音 / 实时、内置聊天页、Decisions、statusline、意图分类器 | 同上；搜索、embeddings 等见 §3.3 后置 |
 | 订阅（核心内） | `claudetui`、`claudeseal`、`codexrelay`、`qoder`、`migrate*.go`、各已退役订阅代码 | 订阅只以社区插件形式存在（D21）；Claude/Codex 的相关部分只作为插件仓库的参考（§5） |
@@ -165,7 +164,7 @@ Copilot、Gemini Code Assist、Grok、Antigravity，以及 `provider/migrate*.go
 | --- | --- | --- |
 | M1 Daemon | `lastgood`、`steady`、`filelock`、`filememo`、`lazyre`、`netguard`、`stall`、`beat`、`catalog`、`gwmw` 接口、精简 `testenv` | 协议 IR 与转换、路由与回退、路由策略（Smart/order/rotate）、上游转发、流式心跳、精简 Provider 和预设、路由组（含 `auto/<model>`）、用量账本、API Key、管理 header、管理 API（含 `runtime.json`）、插件宿主和 `pkg/plugin` v0 独立模块、`pkg/birdied.Main()`、`birdie-build`；Codex 插件私有原型（参考 §5.1 的登录和请求部分，用来校验接口） |
 | M2 桌面端 + 本地 | `edit`、`dirent`、`agentenv` | Agent 抽象与生命周期、4 个 Agent、`codexcat`、`daemonctl`（含端口冲突处理、管理 header 存钥匙串）、卸载、MyGo 页面（参考 magpie 页面划分） |
-| M3 多实例 + Codex | — | 多实例管理（含代理认证、推理地址覆盖）和跨实例模型选择器（新写）、`birdie-plugin-codex` 正式版、`plugintest`、插件按模块路径确认（桌面端、`birdied plugins confirm`、`BIRDIE_TRUSTED_PLUGINS`）与安全提示（新写）、构建向导（新写）、`build/Dockerfile`（可参考 magpie 的 `Dockerfile`） |
+| M3 多实例 + Codex | — | 多实例管理（含代理认证、推理地址覆盖）和 Agent 的实例切换（新写）、`birdie-plugin-codex` 正式版、`plugintest`、插件按模块路径确认（桌面端、`birdied plugins confirm`、`BIRDIE_TRUSTED_PLUGINS`）与安全提示（新写）、构建向导（新写）、`build/Dockerfile`（可参考 magpie 的 `Dockerfile`） |
 | M4 Claude 与扩展 | — | `birdie-plugin-claude`（设计评估后，确定 `SessionAware`）、`pkg/plugin` 发 v1、§3.3 的后置能力按需推进 |
 
 ## 9. 保留的工程实践
