@@ -37,6 +37,14 @@ jobs:
       - name: view tests (headless)
         shell: bash
         run: SPIKE_SHOTS="$RUNNER_TEMP/shots" go test -v ./...
+      - name: view tests with CJK fonts installed (Linux)
+        # runner 默认没有 CJK 字体，中文会渲染成空白；装上 Noto CJK 后再渲染一次，确认系统字体回退生效
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk >/dev/null
+          fc-match 'sans-serif:lang=zh-cn'
+          SPIKE_SHOTS="$RUNNER_TEMP/shots/cjk" go test -count=1 ./...
       - name: cross-build (CGO_ENABLED=0)
         shell: bash
         run: |
