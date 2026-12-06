@@ -107,6 +107,7 @@ func (s *Server) testProvider(w http.ResponseWriter, r *http.Request, c caller) 
 		s.writeProviderError(w, err)
 		return
 	}
+	s.recordProbes(r.PathValue("id"), res)
 	writeJSON(w, http.StatusOK, res)
 }
 

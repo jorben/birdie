@@ -1,0 +1,217 @@
+package gateway
+
+import (
+	"bytes"
+	"encoding/json"
+
+	"github.com/jorben/birdie/internal/daemon/wire"
+)
+
+// passthroughBody 规整原样转发的请求体，只动这几处：
+//   - 模型名换成发给上游的模型 id（Gemini 的模型名在路径里）；
+//   - Chat 的流式请求加上 stream_options.include_usage，否则上游不返回 token 数；
+//   - 模型名后缀给的推理档位写进对应的字段；
+//   - 对话里别的上游留下的推理状态（bd1. 封装的）：来源是这个上游就还原，不是就去掉（§7.8）；
+//   - provider 的 extraBody。
+//
+// 改过的请求体重新编码（字段按名字排序，数字原样保留，不转义 HTML 字符）；内容不变，所以不影响
+// 厂商按 token 前缀算的 prompt cache。Gemini 的请求不需要改时原样发出。
+func (g *Gateway) passthroughBody(c *call) ([]byte, *wire.Error) {
+	needEdit := c.proto != wire.Gemini || c.rt.effort != "" || bytes.Contains(c.body, []byte("bd1."))
+	if !needEdit {
+		return mergeExtra(c.body, c.rt.p.ExtraBody), nil
+	}
+	dec := json.NewDecoder(bytes.NewReader(c.body))
+	dec.UseNumber()
+	var m map[string]any
+	if err := dec.Decode(&m); err != nil {
+		return nil, wire.Invalid("request body is not valid JSON: " + err.Error())
+	}
+	if c.proto != wire.Gemini {
+		m["model"] = c.rt.model
+	}
+	if c.proto == wire.Chat && c.stream {
+		so, _ := m["stream_options"].(map[string]any)
+		if so == nil {
+			so = map[string]any{}
+		}
+		so["include_usage"] = true
+		m["stream_options"] = so
+	}
+	if e := c.rt.effort; e != "" {
+		applyEffort(m, c.proto, e)
+	}
+	if bytes.Contains(c.body, []byte("bd1.")) {
+		sanitize(m, c.proto, c.rt.p.ID)
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(m); err != nil {
+		return nil, wire.Invalid(err.Error())
+	}
+	return mergeExtra(bytes.TrimSpace(buf.Bytes()), c.rt.p.ExtraBody), nil
+}
+
+// applyEffort 把模型名后缀的推理档位写进原样转发的请求（覆盖客户端自己写的）。
+func applyEffort(m map[string]any, proto wire.Proto, effort string) {
+	switch proto {
+	case wire.Chat:
+		m["reasoning_effort"] = effort
+	case wire.Responses:
+		r, _ := m["reasoning"].(map[string]any)
+		if r == nil {
+			r = map[string]any{}
+		}
+		r["effort"] = effort
+		m["reasoning"] = r
+	case wire.Anthropic:
+		if effort == "none" {
+			m["thinking"] = map[string]any{"type": "disabled"}
+			return
+		}
+		budget := map[string]int{"low": 2048, "medium": 8192, "high": 16384}[effort]
+		maxTokens, _ := m["max_tokens"].(json.Number)
+		if n, err := maxTokens.Int64(); err == nil && int(n) <= budget {
+			budget = int(n) - 1024
+		}
+		if budget >= 1024 {
+			m["thinking"] = map[string]any{"type": "enabled", "budget_tokens": budget}
+			delete(m, "temperature")
+			delete(m, "top_p")
+		}
+	case wire.Gemini:
+		gc, _ := m["generationConfig"].(map[string]any)
+		if gc == nil {
+			gc = map[string]any{}
+		}
+		if effort == "none" {
+			gc["thinkingConfig"] = map[string]any{"thinkingBudget": 0}
+		} else {
+			gc["thinkingConfig"] = map[string]any{"thinkingLevel": effort, "includeThoughts": true}
+		}
+		m["generationConfig"] = gc
+	}
+}
+
+// sanitize 处理原样转发的对话里 bd1. 封装的推理状态：客户端换过模型时，对话里会有别的上游留下的
+// 状态，原样发给这个上游会被拒绝。来源一致的还原成上游原来的样子，否则去掉，再按上游的要求降级。
+func sanitize(m map[string]any, proto wire.Proto, provider string) {
+	switch proto {
+	case wire.Anthropic:
+		msgs, _ := m["messages"].([]any)
+		lastNeedsThinking := false
+		for _, mv := range msgs {
+			msg, _ := mv.(map[string]any)
+			blocks, ok := msg["content"].([]any)
+			if !ok {
+				continue
+			}
+			out := blocks[:0]
+			hasThinking, hasCall := false, false
+			for _, bv := range blocks {
+				b, _ := bv.(map[string]any)
+				typ, _ := b["type"].(string)
+				if typ == "thinking" || typ == "redacted_thinking" {
+					sealed, _ := b["signature"].(string)
+					if typ == "redacted_thinking" {
+						sealed, _ = b["data"].(string)
+					}
+					if st := wire.Unseal(sealed); st != nil {
+						restored := restoreAnthropic(st, provider)
+						if restored == nil {
+							continue
+						}
+						b = restored
+					}
+					hasThinking = true
+				}
+				if typ == "tool_use" {
+					hasCall = true
+				}
+				out = append(out, b)
+			}
+			msg["content"] = out
+			if msg["role"] == "assistant" {
+				lastNeedsThinking = hasCall && !hasThinking
+			}
+		}
+		if th, _ := m["thinking"].(map[string]any); th != nil && th["type"] != "disabled" && lastNeedsThinking {
+			// 降级：带工具调用的上一轮没有推理块，开着推理会被拒绝
+			delete(m, "thinking")
+			if oc, _ := m["output_config"].(map[string]any); oc != nil {
+				delete(oc, "effort")
+			}
+		}
+	case wire.Responses:
+		items, ok := m["input"].([]any)
+		if !ok {
+			return
+		}
+		out := items[:0]
+		for _, iv := range items {
+			it, _ := iv.(map[string]any)
+			if it["type"] == "reasoning" {
+				if st := wire.Unseal(str(it["encrypted_content"])); st != nil {
+					if !st.Matches(wire.Responses, provider) {
+						continue
+					}
+					var orig map[string]any
+					if json.Unmarshal(st.Data, &orig) != nil {
+						continue
+					}
+					it = orig
+				}
+			}
+			out = append(out, it)
+		}
+		m["input"] = out
+	case wire.Gemini:
+		contents, _ := m["contents"].([]any)
+		for _, cv := range contents {
+			c, _ := cv.(map[string]any)
+			parts, _ := c["parts"].([]any)
+			for _, pv := range parts {
+				p, _ := pv.(map[string]any)
+				st := wire.Unseal(str(p["thoughtSignature"]))
+				if st == nil {
+					continue
+				}
+				var sig string
+				if st.Matches(wire.Gemini, provider) && json.Unmarshal(st.Data, &sig) == nil && sig != "" {
+					p["thoughtSignature"] = sig
+				} else if p["functionCall"] != nil {
+					p["thoughtSignature"] = wire.SkipSignature
+				} else {
+					delete(p, "thoughtSignature")
+				}
+			}
+		}
+	}
+}
+
+func str(v any) string {
+	s, _ := v.(string)
+	return s
+}
+
+func restoreAnthropic(st *wire.State, provider string) map[string]any {
+	if !st.Matches(wire.Anthropic, provider) {
+		return nil
+	}
+	var d struct {
+		Thinking  string `json:"thinking"`
+		Signature string `json:"signature"`
+		Redacted  string `json:"redacted"`
+	}
+	if json.Unmarshal(st.Data, &d) != nil {
+		return nil
+	}
+	if d.Redacted != "" {
+		return map[string]any{"type": "redacted_thinking", "data": d.Redacted}
+	}
+	if d.Signature == "" {
+		return nil
+	}
+	return map[string]any{"type": "thinking", "thinking": d.Thinking, "signature": d.Signature}
+}

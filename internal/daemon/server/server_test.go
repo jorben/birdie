@@ -152,8 +152,8 @@ func TestKeysAcrossDevices(t *testing.T) {
 	deskKey, _ := desk.IssueKey(ctx, api.KeyCreate{Name: "claude-code"})
 	newKey, _ := laptop.IssueKey(ctx, api.KeyCreate{Name: "claude-code", Models: []string{"x/y"}})
 
-	// 只签发不吊销：旧 key 在推理面上仍然通过认证（还没有路由，所以是 404 而不是 401）
-	if got := inferStatus(t, d, oldKey.Secret); got != http.StatusNotFound {
+	// 只签发不吊销：旧 key 在推理面上仍然通过认证
+	if got := inferStatus(t, d, oldKey.Secret); got != http.StatusOK {
 		t.Fatalf("old key before cleanup: %d", got)
 	}
 	revoked, err := laptop.RevokeKeysByName(ctx, "claude-code", newKey.ID)
@@ -163,7 +163,7 @@ func TestKeysAcrossDevices(t *testing.T) {
 	if got := inferStatus(t, d, oldKey.Secret); got != http.StatusUnauthorized {
 		t.Fatalf("old key after cleanup: %d", got)
 	}
-	if got := inferStatus(t, d, deskKey.Secret); got != http.StatusNotFound {
+	if got := inferStatus(t, d, deskKey.Secret); got != http.StatusOK {
 		t.Fatalf("the other device's key: %d", got)
 	}
 	// 删除 desktop 并连带吊销
@@ -174,7 +174,7 @@ func TestKeysAcrossDevices(t *testing.T) {
 	if got := inferStatus(t, d, deskKey.Secret); got != http.StatusUnauthorized {
 		t.Fatalf("revoked with its group: %d", got)
 	}
-	if got := inferStatus(t, d, newKey.Secret); got != http.StatusNotFound {
+	if got := inferStatus(t, d, newKey.Secret); got != http.StatusOK {
 		t.Fatalf("laptop's key after desktop removal: %d", got)
 	}
 	// 不能删自己用的那一组
@@ -210,7 +210,7 @@ func TestKeysAcrossDevices(t *testing.T) {
 
 func inferStatus(t *testing.T, d *daemon, key string) int {
 	t.Helper()
-	req, _ := http.NewRequest(http.MethodPost, "http://"+d.rt.Listen+"/v1/messages", strings.NewReader("{}"))
+	req, _ := http.NewRequest(http.MethodGet, "http://"+d.rt.Listen+"/v1/models", nil)
 	req.Header.Set("x-api-key", key)
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {

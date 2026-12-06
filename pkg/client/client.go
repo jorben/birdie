@@ -342,3 +342,47 @@ func (c *Client) RefreshCatalog(ctx context.Context) (api.Catalog, error) {
 	var out api.Catalog
 	return out, c.do(ctx, http.MethodPost, api.Prefix+"/catalog/refresh", nil, &out)
 }
+
+// UsageQuery 是 /usage/* 的查询参数；零值的字段不带。
+type UsageQuery struct {
+	From, To string // RFC 3339 或 YYYY-MM-DD
+	By       []string
+	TZ       string
+	Cursor   string
+	Limit    int
+}
+
+func (q UsageQuery) values() url.Values {
+	v := url.Values{}
+	if q.From != "" {
+		v.Set("from", q.From)
+	}
+	if q.To != "" {
+		v.Set("to", q.To)
+	}
+	if len(q.By) > 0 {
+		v.Set("by", strings.Join(q.By, ","))
+	}
+	if q.TZ != "" {
+		v.Set("tz", q.TZ)
+	}
+	if q.Cursor != "" {
+		v.Set("cursor", q.Cursor)
+	}
+	if q.Limit > 0 {
+		v.Set("limit", strconv.Itoa(q.Limit))
+	}
+	return v
+}
+
+// UsageSummary 汇总用量。Daemon 刚启动、聚合还没建好时返回 usage_indexing。
+func (c *Client) UsageSummary(ctx context.Context, q UsageQuery) (api.UsageSummary, error) {
+	var out api.UsageSummary
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/usage/summary?"+q.values().Encode(), nil, &out)
+}
+
+// UsageRecords 读用量明细，新的在前。
+func (c *Client) UsageRecords(ctx context.Context, q UsageQuery) (api.UsageRecords, error) {
+	var out api.UsageRecords
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/usage/records?"+q.values().Encode(), nil, &out)
+}

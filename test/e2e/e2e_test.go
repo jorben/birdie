@@ -213,7 +213,7 @@ func TestFullFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := d.inferStatus(lk.Secret); got != http.StatusNotFound {
+	if got := d.inferStatus(lk.Secret); got != http.StatusOK {
 		t.Fatalf("valid key: %d", got)
 	}
 	phone := d.addHeader("phone")
@@ -228,7 +228,7 @@ func TestFullFlow(t *testing.T) {
 	if got := d.inferStatus(pk.Secret); got != http.StatusUnauthorized {
 		t.Fatalf("phone's key after remove --revoke-keys: %d", got)
 	}
-	if got := d.inferStatus(lk.Secret); got != http.StatusNotFound {
+	if got := d.inferStatus(lk.Secret); got != http.StatusOK {
 		t.Fatalf("laptop's key after phone removal: %d", got)
 	}
 	if _, err := phone.Info(ctx); !client.IsCode(err, api.CodeUnauthorized) {
@@ -249,7 +249,7 @@ func TestFullFlow(t *testing.T) {
 	if err != nil || len(keys) != 1 || keys[0].OwnerName != "laptop" {
 		t.Fatalf("%+v %v", keys, err)
 	}
-	if got := d.inferStatus(lk.Secret); got != http.StatusNotFound {
+	if got := d.inferStatus(lk.Secret); got != http.StatusOK {
 		t.Fatalf("key after rotate: %d", got)
 	}
 	// 重启后凭证还在
@@ -259,7 +259,7 @@ func TestFullFlow(t *testing.T) {
 	if _, err := rotated.Info(ctx); err != nil {
 		t.Fatalf("after restart: %v", err)
 	}
-	if got := d.inferStatus(lk.Secret); got != http.StatusNotFound {
+	if got := d.inferStatus(lk.Secret); got != http.StatusOK {
 		t.Fatalf("key after restart: %d", got)
 	}
 }

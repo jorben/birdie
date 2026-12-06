@@ -19,6 +19,7 @@ import (
 	"github.com/jorben/birdie/internal/daemon/catalog"
 	"github.com/jorben/birdie/internal/daemon/events"
 	"github.com/jorben/birdie/internal/daemon/provider"
+	"github.com/jorben/birdie/internal/daemon/usage"
 	"github.com/jorben/birdie/pkg/api"
 )
 
@@ -33,6 +34,7 @@ type Server struct {
 	Auth      *auth.Auth
 	Providers *provider.Store
 	Catalog   *catalog.Catalog
+	Usage     *usage.Ledger
 	Bus       *events.Bus
 	Log       *slog.Logger
 	// Info 生成 GET /info 的响应（AdminGroup 由 handler 填）。
@@ -88,6 +90,8 @@ func (s *Server) AdminHandler() http.Handler {
 	route("GET "+p+"/models", s.listModels)
 	route("GET "+p+"/catalog", s.catalogStatus)
 	route("POST "+p+"/catalog/refresh", s.refreshCatalog)
+	route("GET "+p+"/usage/summary", s.usageSummary)
+	route("GET "+p+"/usage/records", s.usageRecords)
 	inner.HandleFunc("/", notFound)
 
 	outer := http.NewServeMux()

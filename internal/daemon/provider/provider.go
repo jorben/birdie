@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"net/url"
 	"regexp"
 	"slices"
@@ -90,6 +91,14 @@ type Model struct {
 	Listed   bool   `json:"listed,omitempty"`
 	Manual   bool   `json:"manual,omitempty"`
 	Disabled bool   `json:"disabled,omitempty"`
+}
+
+// HTTPClient 返回按这个 provider 的代理设置发请求的客户端（W5 的转发用）。
+func (p *Provider) HTTPClient() (*http.Client, error) {
+	if p.proxyUndecryptable {
+		return nil, errors.New("the provider's proxy can't be decrypted; enter it again")
+	}
+	return outbound.Client(p.proxy)
 }
 
 // Proxy 是解密后的代理设置。

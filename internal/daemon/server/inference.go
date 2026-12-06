@@ -8,7 +8,7 @@ import (
 	"github.com/jorben/birdie/internal/daemon/auth"
 )
 
-// inferenceFallback 是推理端口上还没有实现的路径（协议路由在 W5 加）：
+// inferenceFallback 是推理端口上没有路由的路径（协议路由见 internal/daemon/gateway）：
 // /api/* 一律 404；其他路径先认证 API Key，无效时 401，有效时 404。
 // 认证放在路由之前，没有 key 的请求不会知道哪些路径存在。
 func inferenceFallback(a *auth.Auth) http.Handler {
@@ -25,7 +25,7 @@ func inferenceFallback(a *auth.Auth) http.Handler {
 	})
 }
 
-// inferenceError 暂时用 OpenAI 形状的错误；W5 起按请求的协议返回对应的形状。
+// inferenceError 用 OpenAI 形状的错误：路径不认识时也不知道是哪种协议。
 func inferenceError(w http.ResponseWriter, status int, typ, msg string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

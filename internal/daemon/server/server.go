@@ -20,9 +20,11 @@ import (
 	"github.com/jorben/birdie/internal/daemon/config"
 	"github.com/jorben/birdie/internal/daemon/control"
 	"github.com/jorben/birdie/internal/daemon/events"
+	"github.com/jorben/birdie/internal/daemon/gateway"
 	"github.com/jorben/birdie/internal/daemon/outbound"
 	"github.com/jorben/birdie/internal/daemon/provider"
 	"github.com/jorben/birdie/internal/daemon/store"
+	"github.com/jorben/birdie/internal/daemon/usage"
 	pubapi "github.com/jorben/birdie/pkg/api"
 )
 
@@ -30,7 +32,7 @@ import (
 type Options struct {
 	// Ready 在三个监听都就绪、runtime.json 写好之后调用（测试用）。
 	Ready func(Runtime)
-	// InferenceRoutes 往推理端口加路由（W5 之前只有测试用它）。
+	// InferenceRoutes 往推理端口加路由（测试用）。
 	InferenceRoutes func(mux *http.ServeMux)
 }
 
@@ -79,6 +81,13 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 		return err
 	}
 	cat := catalog.New(catalog.Options{URL: catalogURL(cfg.CatalogURL), CacheDir: cfg.CacheDir, Client: catalogClient, Log: log})
+	ledger, err := usage.Open(dir.File(usage.Dir), log)
+	if err != nil {
+		return err
+	}
+	defer ledger.Close() // 最后关：退出时进行中的请求结束后才写完最后的记录
+	ledger.OnRecord = func(r pubapi.UsageRecord) { bus.Publish(pubapi.EventUsage, r) }
+	gw := gateway.New(a, providers, cat, ledger, log)
 
 	// 三个监听全部成功才开始服务，所以 /healthz 能答话时所有状态都已加载
 	ctlLn, err := control.Listen(cfg.ControlSocket)
@@ -105,13 +114,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 		Auth:       a,
 		Providers:  providers,
 		Catalog:    cat,
+		Usage:      ledger,
 		Bus:        bus,
 		Log:        log,
 		InstanceID: inst.ID,
 		Info: func() pubapi.Info {
 			return pubapi.Info{
 				Version: bi.Version, APIVersion: pubapi.Version,
-				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels},
+				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage},
 				InstanceID:   inst.ID, Hostname: hostname,
 				InferenceURL: InferenceURL(cfg.PublicURL, infAddr), InferenceListen: infAddr,
 				Build: bi.Build, Plugins: bi.Plugins,
@@ -128,6 +138,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 
 	infMux := http.NewServeMux()
 	infMux.HandleFunc("GET /healthz", srv.HealthHandler())
+	gw.Register(infMux)
 	if opts.InferenceRoutes != nil {
 		opts.InferenceRoutes(infMux)
 	}
@@ -160,9 +171,15 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	// 后台任务：模型列表每 6 小时刷新，模型目录每天更新；Daemon 退出时停止
 	bgCtx, stopBG := context.WithCancel(context.Background())
 	var bg sync.WaitGroup
-	bg.Add(2)
+	bg.Add(3)
 	go func() { defer bg.Done(); providers.Run(bgCtx) }()
 	go func() { defer bg.Done(); cat.Run(bgCtx) }()
+	go func() {
+		defer bg.Done()
+		if err := ledger.Index(bgCtx); err != nil && bgCtx.Err() == nil {
+			log.Error("usage index not built; /usage/summary stays unavailable", "err", err)
+		}
+	}()
 	defer func() { stopBG(); bg.Wait() }()
 
 	errc := make(chan error, len(servers))
