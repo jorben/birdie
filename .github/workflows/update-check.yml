@@ -54,6 +54,10 @@ jobs:
           # 自动下载并安装，不弹更新窗口（MyGo 更新插件的 updater.json）
           Set-Content (Join-Path $data 'updater.json') '{"automaticChecks":true,"automaticDownloads":true}'
           Write-Output "installed: $(Version)"
+          # 打开“接收预发布版本”后检查走 GitHub API，不带 token，每个 IP 每小时 60 次；runner 共用出口 IP，
+          # 可能已经用完。/rate_limit 本身不计数
+          $rl = Invoke-RestMethod https://api.github.com/rate_limit
+          Write-Output "GitHub API without a token: $($rl.resources.core.remaining) of $($rl.resources.core.limit) left"
           if ($env:PRERELEASE -eq 'true') {
             Set-Content (Join-Path $data 'prefs.json') '{"version":1}'
             Run 45
@@ -66,7 +70,10 @@ jobs:
           $v = Version
           Write-Output "after the update: $v"
           Get-Content (Join-Path $data 'updater.json')
-          if ($v -ne "v$env:TO") { throw "expected v$env:TO, got $v" }
+          if ($v -ne "v$env:TO") {
+            Get-Content (Join-Path $env:LOCALAPPDATA 'birdie-desktop\logs\desktop.log') -ErrorAction SilentlyContinue
+            throw "expected v$env:TO, got $v"
+          }
           $p = Start-Process (Join-Path $dir 'birdie.exe') -PassThru
           Start-Sleep -Seconds 8
           Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
