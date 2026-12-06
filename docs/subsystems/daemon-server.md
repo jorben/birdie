@@ -15,7 +15,7 @@
 
 | | 路由 | 认证 |
 | --- | --- | --- |
-| 推理端口 | `GET /healthz`；`/api/*` 一律 404；其他路径 W5 之前先认证 API Key，无效 401、有效 404 | API Key（`/healthz` 免） |
+| 推理端口 | `GET /healthz`；四种协议的路由（[gateway.md](gateway.md)）；`/api/*` 一律 404；没有路由的路径先认证 API Key，无效 401、有效 404 | API Key（`/healthz` 免） |
 | 管理端口 | `GET /healthz`；`/api/v1/*` | 管理 header（`/healthz` 免）。认证在路由之前，没有凭证的请求不会知道哪些路径存在 |
 | 控制 socket | `/control/v1/version`、`/control/v1/admin-headers…` | 能连上就是授权（socket 0600，数据目录 0700） |
 

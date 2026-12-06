@@ -68,9 +68,9 @@
 
 1. **W2**：`auth` 的测试加“`admin-headers` / `keys.json` 读不出来时管理面和推理面一律拒绝”，不是放行。
 2. **W3**：`/healthz` 在所有状态文件加载完、两个端口都在监听之后才返回 200，e2e 只等它。
-3. **W5**：模型限制的测试覆盖每一种写法（规范名、未列出的模型、裸名、`auto/`、`group/` 的成员、`count_tokens`、`countTokens`）。
-4. **W5**：§7.5 的 golden 比较忽略 SSE 注释和 ping；矩阵里放一个 MB 级的回复。
+3. **W5**：模型限制的测试覆盖每一种写法（规范名、未列出的模型、裸名、`auto/`、`group/` 的成员、`count_tokens`、`countTokens`）。（已落实：`TestKeyModelLimitEveryForm`；`auto/`、`group/` 等 W7。）
+4. **W5**：§7.5 的 golden 比较忽略 SSE 注释和 ping；矩阵里放一个 MB 级的回复。（已落实：`TestLargeReplyWithComments`；矩阵的假上游流里带 `ping` 事件。）
 5. **W6**：失败分类只在确认失败后才读回复体；“同一请求换账号也失败”不记账号冷却。
-6. **W9**：`/usage/summary` 的测试在 `TZ=UTC` 和 `Asia/Kathmandu`（+05:45）下各跑一遍，时区只从 `tz` 参数取。
+6. **W9**：`/usage/summary` 的测试在 `TZ=UTC` 和 `Asia/Kathmandu`（+05:45）下各跑一遍，时区只从 `tz` 参数取。（已落实：`TestOddOffsets` 把进程本地时区设成 +05:45 再按 UTC 和各时区汇总。）
 7. **W10**：推理状态只从协议规定的位置取（§7.8）；插件凭证的匹配用 `Subject`，不用显示名。
 8. **W10**：刷新一旦发出就不随触发它的请求取消（magpie `codexRefresh` 用 `context.WithoutCancel` 加 30 秒上限）：refresh token 每次轮换时，丢掉一次回复就只剩作废的旧 token。已写进计划 §9.2。

@@ -667,6 +667,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 - W9 的账本写入在 W5 之后就能开始，计价等 W8 完成后补上。
 - W10 的 `pkg/plugin` 接口和 `decl` 不依赖推理面，可以在 W3 之后提前写；接入路由要等 W6。
 - Codex 登录方式的核实（W12 的第一步）不依赖任何代码，可以随时做，越早越好。
+- W5（G1–G3）和 W9 已于 2026-12-06 完成代码和自动化验收，设计见 [../subsystems/gateway.md](../subsystems/gateway.md)、[../subsystems/usage.md](../subsystems/usage.md)，验收笔记见 [06-gateway-acceptance.md](06-gateway-acceptance.md)。还缺用真实 Agent 和真实厂商 key 的验收（笔记里列了步骤）。实现时的取舍：不搬 magpie 的 gateway，按它的协议形状重写一套精简的 `wire`（IR + 四种协议）；推理状态封装成 `bd1.` 开头的串放进客户端协议的对应字段，Chat 客户端按工具调用 id 暂存；上游协议优先选和客户端相同的，否则按 Anthropic → Responses → Chat → Gemini；请求体不支持 zstd（返回 415）；`count_tokens` 在上游不支持时先给粗估算（G6 再改进）；账本暂不按保留期清理（等 `/settings`）。
 - W4、W8 已于 2026-12-06 完成，设计见 [../subsystems/providers-catalog.md](../subsystems/providers-catalog.md)。实现时的取舍：预设里的 Kimi、MiniMax、百炼用“区域”区分国内站和国际站，智谱、火山方舟用“套餐”区分按量和 Coding Plan；模型目录的兜底快照是精简过的 models.dev 数据（约 20 KB），不是手写的列表；加了 `--catalog-url` 和 `GET/POST /catalog`。
 - W1–W3 已于 2026-12-06 完成，设计见 [../subsystems/](../subsystems/)：`store.md`、`auth.md`、`daemon-server.md`。实现时的取舍：推理端口在 W5 之前已经先认证 API Key（无效 401、有效 404），W3 的“吊销后立即 401”验收靠它；参数错误的退出码定为 64。
 - W14 已于 2026-12-06 完成（接真实管理 API 的部分等 W3 后补），结论见 [02-desktop-spike.md](02-desktop-spike.md)：D5 保留。
