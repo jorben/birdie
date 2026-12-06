@@ -43,4 +43,10 @@ wire_api = "responses"
 
 `codex exec --skip-git-repo-check --dangerously-bypass-approvals-and-sandbox "<任务>"`。
 
+pi（`@earendil-works/pi-coding-agent`）：把 `pi-models.json` 复制成容器里的 `~/.pi/agent/models.json`，`BIRDIE_API_KEY` 放在 env 文件里，然后
+
+`pi --print --no-session --provider birdie --model group/gpt-6-luna --thinking low "<任务>"`
+
+`pi-models.json` 里一个模型走 `openai-responses`、一个走 `anthropic-messages`（`baseUrl` 不带 `/v1`）。注意 `group/<id>` 在 birdie 里是 birdie 自己的路由组：要请求上游 magpie 的组，先在 birdie 里建同名的组，成员写 `<provider>/group/<id>`。
+
 结束后 `docker rm -f bd-daemon` 会删掉容器里的数据目录（包括插件账号的凭证）。

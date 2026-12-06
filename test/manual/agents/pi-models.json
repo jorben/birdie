@@ -1,0 +1,14 @@
+{
+  "providers": {
+    "birdie": {
+      "name": "birdie (container)",
+      "baseUrl": "http://bd-daemon:3525/v1",
+      "apiKey": "$BIRDIE_API_KEY",
+      "api": "openai-completions",
+      "models": [
+        { "id": "group/gpt-6-luna", "name": "gpt-6-luna via birdie", "api": "openai-responses", "reasoning": true, "contextWindow": 272000, "maxTokens": 32000 },
+        { "id": "group/claude-sonnet-5-5", "name": "claude-sonnet-5-5 via birdie", "api": "anthropic-messages", "baseUrl": "http://bd-daemon:3525", "reasoning": true, "contextWindow": 200000, "maxTokens": 32000 }
+      ]
+    }
+  }
+}
