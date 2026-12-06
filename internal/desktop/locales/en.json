@@ -717,5 +717,214 @@
   "usageColRequests": "Requests",
   "usageNoPrice": "no price",
   "usageMore": "Load more",
-  "groupsFirstMember": "First member (add more after)"
+  "groupsFirstMember": "First member (add more after)",
+  "agentsIntro": "Coding agents on this computer. Connecting one points it at the local daemon with a key of its own; disconnecting puts its config back.",
+  "agentsReload": "Reload declarations",
+  "agentsDevWarning": "Development build: connecting changes the agents' real config files.",
+  "agentsLaunchHint": "This agent reads its address and key from the environment only: start it with this command.",
+  "agentsMoved": "The local daemon's address changed: {count} connected agents still point at the old one.",
+  "@agentsMoved": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "agentsUpdateAddress": "Update them",
+  "agentsFromUserDir": "from your folder",
+  "agentsBuiltin": "built in",
+  "agentsReview": "Review…",
+  "agentsNeedsConfirm": "{path}: not used until you review and trust it.",
+  "@agentsNeedsConfirm": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsNotLoaded": "{path} was not loaded: {error}",
+  "@agentsNotLoaded": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsConnected": "Connected",
+  "agentsInstalled": "Installed",
+  "agentsNotFound": "Not found",
+  "agentsConnect": "Connect…",
+  "agentsFix": "Fix",
+  "agentsChangeModel": "Change model…",
+  "agentsDisconnect": "Disconnect",
+  "agentsPointsAt": "Now points at {url}",
+  "@agentsPointsAt": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsModel": "Model: {model}",
+  "@agentsModel": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsModelMissing": "{model} is no longer served by the instance: pick another model.",
+  "@agentsModelMissing": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsDriftKeys": "Changed outside birdie: {keys}",
+  "@agentsDriftKeys": {
+    "placeholders": {
+      "keys": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsNoRequestYet": "No request yet. If you used the agent since, restart it; a variable such as ANTHROPIC_BASE_URL exported in your shell overrides its config.",
+  "agentsLastRequest": "Last request: {when}",
+  "@agentsLastRequest": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsLaunchRow": "Started with a command (see above after connecting).",
+  "agentsDriftUnwired": "birdie's settings removed",
+  "agentsDriftReplaced": "changed outside birdie",
+  "agentsDriftUnreachable": "instance unreachable or key revoked",
+  "agentsDriftMoved": "address changed",
+  "agentsDriftUnknown": "config unreadable",
+  "agentsConnectTitle": "Connect {agent}",
+  "@agentsConnectTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsChangeModelTitle": "Change the model of {agent}",
+  "@agentsChangeModelTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsPickModel": "Model",
+  "agentsWillRestore": "It now points at {url}; disconnecting puts that back.",
+  "@agentsWillRestore": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsConnectedTo": "{agent} now uses {model}.",
+  "@agentsConnectedTo": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsRestart": "Restart the agent to pick up the change.",
+  "agentsDisconnectTitle": "Disconnect {agent}?",
+  "@agentsDisconnectTitle": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsDisconnectMessage": "Its config goes back to what it was before birdie, and its key is revoked.",
+  "agentsDisconnected": "Disconnected {agent}.",
+  "@agentsDisconnected": {
+    "placeholders": {
+      "agent": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsRestoredKeysOnly": "The file had changed since, so only birdie's settings were taken out.",
+  "agentsKeyNotRevoked": "The local daemon was offline: remove the key {name} on the API keys page later.",
+  "@agentsKeyNotRevoked": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsReviewTitle": "Review the declaration {id}",
+  "@agentsReviewTitle": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "agentsRisk": "An agent declaration from outside birdie is as powerful as code: the values it writes into config files can run commands (hooks, notify, MCP servers). Trust it only if you trust where it came from. This is everything it would write:",
+  "agentsDiffFile": "File",
+  "agentsDiffKey": "Key",
+  "agentsDiffNow": "Now",
+  "agentsDiffWrite": "Writes",
+  "agentsDiffAbsent": "(absent)",
+  "agentsTrust": "Trust and enable",
+  "wizardWelcome": "Welcome to birdie",
+  "wizardInstall": "Install the local daemon",
+  "wizardProvider": "Add a provider",
+  "wizardAgent": "Connect an agent",
+  "wizardDone": "All set",
+  "wizardStep": "Step {n} of {total}",
+  "@wizardStep": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "wizardWelcomeText": "birdie runs a small background service on this computer, the local daemon: your coding agents send their requests to it, and it routes them to the model providers you add. It listens on this computer only.",
+  "wizardStart": "Start",
+  "wizardInstallText": "The local daemon is installed as a service of your user account and starts when you log in. This device gets an admin header of its own, kept in the system keychain.",
+  "wizardDevice": "Device name",
+  "wizardInstalling": "Installing…",
+  "wizardInstallButton": "Install",
+  "wizardProviderText": "Add the vendor whose models you want to use, with its API key. You can add more later.",
+  "wizardAgentText": "Pick an agent found on this computer and a model.",
+  "wizardSkip": "Skip",
+  "wizardDoneText": "Agents reach birdie at this address:",
+  "wizardDoneHint": "To check that an agent goes through birdie, use it once and look for its request on the Routes page.",
+  "wizardFinish": "Finish",
+  "trayDaemonRunning": "Local daemon running at {listen}",
+  "@trayDaemonRunning": {
+    "placeholders": {
+      "listen": {
+        "type": "String"
+      }
+    }
+  },
+  "trayDaemonStopped": "Local daemon not running",
+  "trayDaemonNotInstalled": "Local daemon not installed",
+  "notifyStoppedTitle": "The local daemon stopped",
+  "notifyStoppedBody": "Agents connected to it cannot reach their models. Open birdie to see its log and start it again.",
+  "notifyUpdateTitle": "A newer local daemon is available",
+  "notifyUpdateBody": "Upgrade it in birdie's Settings."
 }

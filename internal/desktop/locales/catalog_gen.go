@@ -2479,3 +2479,751 @@ func GroupsFirstMember() string { return In(i18n.Locale()).GroupsFirstMember() }
 func (msgs Messages) GroupsFirstMember() string {
 	return Catalog.Format(msgs.locale, "groupsFirstMember", nil)
 }
+
+// AgentsIntro says "Coding agents on this computer. Connecting one points it at the local daemon with a key of its own; disconnecting put…"
+// in the language the app shows.
+func AgentsIntro() string { return In(i18n.Locale()).AgentsIntro() }
+
+// AgentsIntro says "Coding agents on this computer. Connecting one points it at the local daemon with a key of its own; disconnecting put…"
+// in the language of msgs.
+func (msgs Messages) AgentsIntro() string {
+	return Catalog.Format(msgs.locale, "agentsIntro", nil)
+}
+
+// AgentsReload says "Reload declarations"
+// in the language the app shows.
+func AgentsReload() string { return In(i18n.Locale()).AgentsReload() }
+
+// AgentsReload says "Reload declarations"
+// in the language of msgs.
+func (msgs Messages) AgentsReload() string {
+	return Catalog.Format(msgs.locale, "agentsReload", nil)
+}
+
+// AgentsDevWarning says "Development build: connecting changes the agents' real config files."
+// in the language the app shows.
+func AgentsDevWarning() string { return In(i18n.Locale()).AgentsDevWarning() }
+
+// AgentsDevWarning says "Development build: connecting changes the agents' real config files."
+// in the language of msgs.
+func (msgs Messages) AgentsDevWarning() string {
+	return Catalog.Format(msgs.locale, "agentsDevWarning", nil)
+}
+
+// AgentsLaunchHint says "This agent reads its address and key from the environment only: start it with this command."
+// in the language the app shows.
+func AgentsLaunchHint() string { return In(i18n.Locale()).AgentsLaunchHint() }
+
+// AgentsLaunchHint says "This agent reads its address and key from the environment only: start it with this command."
+// in the language of msgs.
+func (msgs Messages) AgentsLaunchHint() string {
+	return Catalog.Format(msgs.locale, "agentsLaunchHint", nil)
+}
+
+// AgentsMoved says "The local daemon's address changed: {count} connected agents still point at the old one."
+// in the language the app shows.
+func AgentsMoved(count int) string { return In(i18n.Locale()).AgentsMoved(count) }
+
+// AgentsMoved says "The local daemon's address changed: {count} connected agents still point at the old one."
+// in the language of msgs.
+func (msgs Messages) AgentsMoved(count int) string {
+	return Catalog.Format(msgs.locale, "agentsMoved", map[string]any{"count": count})
+}
+
+// AgentsUpdateAddress says "Update them"
+// in the language the app shows.
+func AgentsUpdateAddress() string { return In(i18n.Locale()).AgentsUpdateAddress() }
+
+// AgentsUpdateAddress says "Update them"
+// in the language of msgs.
+func (msgs Messages) AgentsUpdateAddress() string {
+	return Catalog.Format(msgs.locale, "agentsUpdateAddress", nil)
+}
+
+// AgentsFromUserDir says "from your folder"
+// in the language the app shows.
+func AgentsFromUserDir() string { return In(i18n.Locale()).AgentsFromUserDir() }
+
+// AgentsFromUserDir says "from your folder"
+// in the language of msgs.
+func (msgs Messages) AgentsFromUserDir() string {
+	return Catalog.Format(msgs.locale, "agentsFromUserDir", nil)
+}
+
+// AgentsBuiltin says "built in"
+// in the language the app shows.
+func AgentsBuiltin() string { return In(i18n.Locale()).AgentsBuiltin() }
+
+// AgentsBuiltin says "built in"
+// in the language of msgs.
+func (msgs Messages) AgentsBuiltin() string {
+	return Catalog.Format(msgs.locale, "agentsBuiltin", nil)
+}
+
+// AgentsReview says "Review…"
+// in the language the app shows.
+func AgentsReview() string { return In(i18n.Locale()).AgentsReview() }
+
+// AgentsReview says "Review…"
+// in the language of msgs.
+func (msgs Messages) AgentsReview() string {
+	return Catalog.Format(msgs.locale, "agentsReview", nil)
+}
+
+// AgentsNeedsConfirm says "{path}: not used until you review and trust it."
+// in the language the app shows.
+func AgentsNeedsConfirm(path string) string { return In(i18n.Locale()).AgentsNeedsConfirm(path) }
+
+// AgentsNeedsConfirm says "{path}: not used until you review and trust it."
+// in the language of msgs.
+func (msgs Messages) AgentsNeedsConfirm(path string) string {
+	return Catalog.Format(msgs.locale, "agentsNeedsConfirm", map[string]any{"path": path})
+}
+
+// AgentsNotLoaded says "{path} was not loaded: {error}"
+// in the language the app shows.
+func AgentsNotLoaded(path string, error string) string {
+	return In(i18n.Locale()).AgentsNotLoaded(path, error)
+}
+
+// AgentsNotLoaded says "{path} was not loaded: {error}"
+// in the language of msgs.
+func (msgs Messages) AgentsNotLoaded(path string, error string) string {
+	return Catalog.Format(msgs.locale, "agentsNotLoaded", map[string]any{"path": path, "error": error})
+}
+
+// AgentsConnected says "Connected"
+// in the language the app shows.
+func AgentsConnected() string { return In(i18n.Locale()).AgentsConnected() }
+
+// AgentsConnected says "Connected"
+// in the language of msgs.
+func (msgs Messages) AgentsConnected() string {
+	return Catalog.Format(msgs.locale, "agentsConnected", nil)
+}
+
+// AgentsInstalled says "Installed"
+// in the language the app shows.
+func AgentsInstalled() string { return In(i18n.Locale()).AgentsInstalled() }
+
+// AgentsInstalled says "Installed"
+// in the language of msgs.
+func (msgs Messages) AgentsInstalled() string {
+	return Catalog.Format(msgs.locale, "agentsInstalled", nil)
+}
+
+// AgentsNotFound says "Not found"
+// in the language the app shows.
+func AgentsNotFound() string { return In(i18n.Locale()).AgentsNotFound() }
+
+// AgentsNotFound says "Not found"
+// in the language of msgs.
+func (msgs Messages) AgentsNotFound() string {
+	return Catalog.Format(msgs.locale, "agentsNotFound", nil)
+}
+
+// AgentsConnect says "Connect…"
+// in the language the app shows.
+func AgentsConnect() string { return In(i18n.Locale()).AgentsConnect() }
+
+// AgentsConnect says "Connect…"
+// in the language of msgs.
+func (msgs Messages) AgentsConnect() string {
+	return Catalog.Format(msgs.locale, "agentsConnect", nil)
+}
+
+// AgentsFix says "Fix"
+// in the language the app shows.
+func AgentsFix() string { return In(i18n.Locale()).AgentsFix() }
+
+// AgentsFix says "Fix"
+// in the language of msgs.
+func (msgs Messages) AgentsFix() string {
+	return Catalog.Format(msgs.locale, "agentsFix", nil)
+}
+
+// AgentsChangeModel says "Change model…"
+// in the language the app shows.
+func AgentsChangeModel() string { return In(i18n.Locale()).AgentsChangeModel() }
+
+// AgentsChangeModel says "Change model…"
+// in the language of msgs.
+func (msgs Messages) AgentsChangeModel() string {
+	return Catalog.Format(msgs.locale, "agentsChangeModel", nil)
+}
+
+// AgentsDisconnect says "Disconnect"
+// in the language the app shows.
+func AgentsDisconnect() string { return In(i18n.Locale()).AgentsDisconnect() }
+
+// AgentsDisconnect says "Disconnect"
+// in the language of msgs.
+func (msgs Messages) AgentsDisconnect() string {
+	return Catalog.Format(msgs.locale, "agentsDisconnect", nil)
+}
+
+// AgentsPointsAt says "Now points at {url}"
+// in the language the app shows.
+func AgentsPointsAt(url string) string { return In(i18n.Locale()).AgentsPointsAt(url) }
+
+// AgentsPointsAt says "Now points at {url}"
+// in the language of msgs.
+func (msgs Messages) AgentsPointsAt(url string) string {
+	return Catalog.Format(msgs.locale, "agentsPointsAt", map[string]any{"url": url})
+}
+
+// AgentsModel says "Model: {model}"
+// in the language the app shows.
+func AgentsModel(model string) string { return In(i18n.Locale()).AgentsModel(model) }
+
+// AgentsModel says "Model: {model}"
+// in the language of msgs.
+func (msgs Messages) AgentsModel(model string) string {
+	return Catalog.Format(msgs.locale, "agentsModel", map[string]any{"model": model})
+}
+
+// AgentsModelMissing says "{model} is no longer served by the instance: pick another model."
+// in the language the app shows.
+func AgentsModelMissing(model string) string { return In(i18n.Locale()).AgentsModelMissing(model) }
+
+// AgentsModelMissing says "{model} is no longer served by the instance: pick another model."
+// in the language of msgs.
+func (msgs Messages) AgentsModelMissing(model string) string {
+	return Catalog.Format(msgs.locale, "agentsModelMissing", map[string]any{"model": model})
+}
+
+// AgentsDriftKeys says "Changed outside birdie: {keys}"
+// in the language the app shows.
+func AgentsDriftKeys(keys string) string { return In(i18n.Locale()).AgentsDriftKeys(keys) }
+
+// AgentsDriftKeys says "Changed outside birdie: {keys}"
+// in the language of msgs.
+func (msgs Messages) AgentsDriftKeys(keys string) string {
+	return Catalog.Format(msgs.locale, "agentsDriftKeys", map[string]any{"keys": keys})
+}
+
+// AgentsNoRequestYet says "No request yet. If you used the agent since, restart it; a variable such as ANTHROPIC_BASE_URL exported in your shell…"
+// in the language the app shows.
+func AgentsNoRequestYet() string { return In(i18n.Locale()).AgentsNoRequestYet() }
+
+// AgentsNoRequestYet says "No request yet. If you used the agent since, restart it; a variable such as ANTHROPIC_BASE_URL exported in your shell…"
+// in the language of msgs.
+func (msgs Messages) AgentsNoRequestYet() string {
+	return Catalog.Format(msgs.locale, "agentsNoRequestYet", nil)
+}
+
+// AgentsLastRequest says "Last request: {when}"
+// in the language the app shows.
+func AgentsLastRequest(when string) string { return In(i18n.Locale()).AgentsLastRequest(when) }
+
+// AgentsLastRequest says "Last request: {when}"
+// in the language of msgs.
+func (msgs Messages) AgentsLastRequest(when string) string {
+	return Catalog.Format(msgs.locale, "agentsLastRequest", map[string]any{"when": when})
+}
+
+// AgentsLaunchRow says "Started with a command (see above after connecting)."
+// in the language the app shows.
+func AgentsLaunchRow() string { return In(i18n.Locale()).AgentsLaunchRow() }
+
+// AgentsLaunchRow says "Started with a command (see above after connecting)."
+// in the language of msgs.
+func (msgs Messages) AgentsLaunchRow() string {
+	return Catalog.Format(msgs.locale, "agentsLaunchRow", nil)
+}
+
+// AgentsDriftUnwired says "birdie's settings removed"
+// in the language the app shows.
+func AgentsDriftUnwired() string { return In(i18n.Locale()).AgentsDriftUnwired() }
+
+// AgentsDriftUnwired says "birdie's settings removed"
+// in the language of msgs.
+func (msgs Messages) AgentsDriftUnwired() string {
+	return Catalog.Format(msgs.locale, "agentsDriftUnwired", nil)
+}
+
+// AgentsDriftReplaced says "changed outside birdie"
+// in the language the app shows.
+func AgentsDriftReplaced() string { return In(i18n.Locale()).AgentsDriftReplaced() }
+
+// AgentsDriftReplaced says "changed outside birdie"
+// in the language of msgs.
+func (msgs Messages) AgentsDriftReplaced() string {
+	return Catalog.Format(msgs.locale, "agentsDriftReplaced", nil)
+}
+
+// AgentsDriftUnreachable says "instance unreachable or key revoked"
+// in the language the app shows.
+func AgentsDriftUnreachable() string { return In(i18n.Locale()).AgentsDriftUnreachable() }
+
+// AgentsDriftUnreachable says "instance unreachable or key revoked"
+// in the language of msgs.
+func (msgs Messages) AgentsDriftUnreachable() string {
+	return Catalog.Format(msgs.locale, "agentsDriftUnreachable", nil)
+}
+
+// AgentsDriftMoved says "address changed"
+// in the language the app shows.
+func AgentsDriftMoved() string { return In(i18n.Locale()).AgentsDriftMoved() }
+
+// AgentsDriftMoved says "address changed"
+// in the language of msgs.
+func (msgs Messages) AgentsDriftMoved() string {
+	return Catalog.Format(msgs.locale, "agentsDriftMoved", nil)
+}
+
+// AgentsDriftUnknown says "config unreadable"
+// in the language the app shows.
+func AgentsDriftUnknown() string { return In(i18n.Locale()).AgentsDriftUnknown() }
+
+// AgentsDriftUnknown says "config unreadable"
+// in the language of msgs.
+func (msgs Messages) AgentsDriftUnknown() string {
+	return Catalog.Format(msgs.locale, "agentsDriftUnknown", nil)
+}
+
+// AgentsConnectTitle says "Connect {agent}"
+// in the language the app shows.
+func AgentsConnectTitle(agent string) string { return In(i18n.Locale()).AgentsConnectTitle(agent) }
+
+// AgentsConnectTitle says "Connect {agent}"
+// in the language of msgs.
+func (msgs Messages) AgentsConnectTitle(agent string) string {
+	return Catalog.Format(msgs.locale, "agentsConnectTitle", map[string]any{"agent": agent})
+}
+
+// AgentsChangeModelTitle says "Change the model of {agent}"
+// in the language the app shows.
+func AgentsChangeModelTitle(agent string) string {
+	return In(i18n.Locale()).AgentsChangeModelTitle(agent)
+}
+
+// AgentsChangeModelTitle says "Change the model of {agent}"
+// in the language of msgs.
+func (msgs Messages) AgentsChangeModelTitle(agent string) string {
+	return Catalog.Format(msgs.locale, "agentsChangeModelTitle", map[string]any{"agent": agent})
+}
+
+// AgentsPickModel says "Model"
+// in the language the app shows.
+func AgentsPickModel() string { return In(i18n.Locale()).AgentsPickModel() }
+
+// AgentsPickModel says "Model"
+// in the language of msgs.
+func (msgs Messages) AgentsPickModel() string {
+	return Catalog.Format(msgs.locale, "agentsPickModel", nil)
+}
+
+// AgentsWillRestore says "It now points at {url}; disconnecting puts that back."
+// in the language the app shows.
+func AgentsWillRestore(url string) string { return In(i18n.Locale()).AgentsWillRestore(url) }
+
+// AgentsWillRestore says "It now points at {url}; disconnecting puts that back."
+// in the language of msgs.
+func (msgs Messages) AgentsWillRestore(url string) string {
+	return Catalog.Format(msgs.locale, "agentsWillRestore", map[string]any{"url": url})
+}
+
+// AgentsConnectedTo says "{agent} now uses {model}."
+// in the language the app shows.
+func AgentsConnectedTo(agent string, model string) string {
+	return In(i18n.Locale()).AgentsConnectedTo(agent, model)
+}
+
+// AgentsConnectedTo says "{agent} now uses {model}."
+// in the language of msgs.
+func (msgs Messages) AgentsConnectedTo(agent string, model string) string {
+	return Catalog.Format(msgs.locale, "agentsConnectedTo", map[string]any{"agent": agent, "model": model})
+}
+
+// AgentsRestart says "Restart the agent to pick up the change."
+// in the language the app shows.
+func AgentsRestart() string { return In(i18n.Locale()).AgentsRestart() }
+
+// AgentsRestart says "Restart the agent to pick up the change."
+// in the language of msgs.
+func (msgs Messages) AgentsRestart() string {
+	return Catalog.Format(msgs.locale, "agentsRestart", nil)
+}
+
+// AgentsDisconnectTitle says "Disconnect {agent}?"
+// in the language the app shows.
+func AgentsDisconnectTitle(agent string) string {
+	return In(i18n.Locale()).AgentsDisconnectTitle(agent)
+}
+
+// AgentsDisconnectTitle says "Disconnect {agent}?"
+// in the language of msgs.
+func (msgs Messages) AgentsDisconnectTitle(agent string) string {
+	return Catalog.Format(msgs.locale, "agentsDisconnectTitle", map[string]any{"agent": agent})
+}
+
+// AgentsDisconnectMessage says "Its config goes back to what it was before birdie, and its key is revoked."
+// in the language the app shows.
+func AgentsDisconnectMessage() string { return In(i18n.Locale()).AgentsDisconnectMessage() }
+
+// AgentsDisconnectMessage says "Its config goes back to what it was before birdie, and its key is revoked."
+// in the language of msgs.
+func (msgs Messages) AgentsDisconnectMessage() string {
+	return Catalog.Format(msgs.locale, "agentsDisconnectMessage", nil)
+}
+
+// AgentsDisconnected says "Disconnected {agent}."
+// in the language the app shows.
+func AgentsDisconnected(agent string) string { return In(i18n.Locale()).AgentsDisconnected(agent) }
+
+// AgentsDisconnected says "Disconnected {agent}."
+// in the language of msgs.
+func (msgs Messages) AgentsDisconnected(agent string) string {
+	return Catalog.Format(msgs.locale, "agentsDisconnected", map[string]any{"agent": agent})
+}
+
+// AgentsRestoredKeysOnly says "The file had changed since, so only birdie's settings were taken out."
+// in the language the app shows.
+func AgentsRestoredKeysOnly() string { return In(i18n.Locale()).AgentsRestoredKeysOnly() }
+
+// AgentsRestoredKeysOnly says "The file had changed since, so only birdie's settings were taken out."
+// in the language of msgs.
+func (msgs Messages) AgentsRestoredKeysOnly() string {
+	return Catalog.Format(msgs.locale, "agentsRestoredKeysOnly", nil)
+}
+
+// AgentsKeyNotRevoked says "The local daemon was offline: remove the key {name} on the API keys page later."
+// in the language the app shows.
+func AgentsKeyNotRevoked(name string) string { return In(i18n.Locale()).AgentsKeyNotRevoked(name) }
+
+// AgentsKeyNotRevoked says "The local daemon was offline: remove the key {name} on the API keys page later."
+// in the language of msgs.
+func (msgs Messages) AgentsKeyNotRevoked(name string) string {
+	return Catalog.Format(msgs.locale, "agentsKeyNotRevoked", map[string]any{"name": name})
+}
+
+// AgentsReviewTitle says "Review the declaration {id}"
+// in the language the app shows.
+func AgentsReviewTitle(id string) string { return In(i18n.Locale()).AgentsReviewTitle(id) }
+
+// AgentsReviewTitle says "Review the declaration {id}"
+// in the language of msgs.
+func (msgs Messages) AgentsReviewTitle(id string) string {
+	return Catalog.Format(msgs.locale, "agentsReviewTitle", map[string]any{"id": id})
+}
+
+// AgentsRisk says "An agent declaration from outside birdie is as powerful as code: the values it writes into config files can run comma…"
+// in the language the app shows.
+func AgentsRisk() string { return In(i18n.Locale()).AgentsRisk() }
+
+// AgentsRisk says "An agent declaration from outside birdie is as powerful as code: the values it writes into config files can run comma…"
+// in the language of msgs.
+func (msgs Messages) AgentsRisk() string {
+	return Catalog.Format(msgs.locale, "agentsRisk", nil)
+}
+
+// AgentsDiffFile says "File"
+// in the language the app shows.
+func AgentsDiffFile() string { return In(i18n.Locale()).AgentsDiffFile() }
+
+// AgentsDiffFile says "File"
+// in the language of msgs.
+func (msgs Messages) AgentsDiffFile() string {
+	return Catalog.Format(msgs.locale, "agentsDiffFile", nil)
+}
+
+// AgentsDiffKey says "Key"
+// in the language the app shows.
+func AgentsDiffKey() string { return In(i18n.Locale()).AgentsDiffKey() }
+
+// AgentsDiffKey says "Key"
+// in the language of msgs.
+func (msgs Messages) AgentsDiffKey() string {
+	return Catalog.Format(msgs.locale, "agentsDiffKey", nil)
+}
+
+// AgentsDiffNow says "Now"
+// in the language the app shows.
+func AgentsDiffNow() string { return In(i18n.Locale()).AgentsDiffNow() }
+
+// AgentsDiffNow says "Now"
+// in the language of msgs.
+func (msgs Messages) AgentsDiffNow() string {
+	return Catalog.Format(msgs.locale, "agentsDiffNow", nil)
+}
+
+// AgentsDiffWrite says "Writes"
+// in the language the app shows.
+func AgentsDiffWrite() string { return In(i18n.Locale()).AgentsDiffWrite() }
+
+// AgentsDiffWrite says "Writes"
+// in the language of msgs.
+func (msgs Messages) AgentsDiffWrite() string {
+	return Catalog.Format(msgs.locale, "agentsDiffWrite", nil)
+}
+
+// AgentsDiffAbsent says "(absent)"
+// in the language the app shows.
+func AgentsDiffAbsent() string { return In(i18n.Locale()).AgentsDiffAbsent() }
+
+// AgentsDiffAbsent says "(absent)"
+// in the language of msgs.
+func (msgs Messages) AgentsDiffAbsent() string {
+	return Catalog.Format(msgs.locale, "agentsDiffAbsent", nil)
+}
+
+// AgentsTrust says "Trust and enable"
+// in the language the app shows.
+func AgentsTrust() string { return In(i18n.Locale()).AgentsTrust() }
+
+// AgentsTrust says "Trust and enable"
+// in the language of msgs.
+func (msgs Messages) AgentsTrust() string {
+	return Catalog.Format(msgs.locale, "agentsTrust", nil)
+}
+
+// WizardWelcome says "Welcome to birdie"
+// in the language the app shows.
+func WizardWelcome() string { return In(i18n.Locale()).WizardWelcome() }
+
+// WizardWelcome says "Welcome to birdie"
+// in the language of msgs.
+func (msgs Messages) WizardWelcome() string {
+	return Catalog.Format(msgs.locale, "wizardWelcome", nil)
+}
+
+// WizardInstall says "Install the local daemon"
+// in the language the app shows.
+func WizardInstall() string { return In(i18n.Locale()).WizardInstall() }
+
+// WizardInstall says "Install the local daemon"
+// in the language of msgs.
+func (msgs Messages) WizardInstall() string {
+	return Catalog.Format(msgs.locale, "wizardInstall", nil)
+}
+
+// WizardProvider says "Add a provider"
+// in the language the app shows.
+func WizardProvider() string { return In(i18n.Locale()).WizardProvider() }
+
+// WizardProvider says "Add a provider"
+// in the language of msgs.
+func (msgs Messages) WizardProvider() string {
+	return Catalog.Format(msgs.locale, "wizardProvider", nil)
+}
+
+// WizardAgent says "Connect an agent"
+// in the language the app shows.
+func WizardAgent() string { return In(i18n.Locale()).WizardAgent() }
+
+// WizardAgent says "Connect an agent"
+// in the language of msgs.
+func (msgs Messages) WizardAgent() string {
+	return Catalog.Format(msgs.locale, "wizardAgent", nil)
+}
+
+// WizardDone says "All set"
+// in the language the app shows.
+func WizardDone() string { return In(i18n.Locale()).WizardDone() }
+
+// WizardDone says "All set"
+// in the language of msgs.
+func (msgs Messages) WizardDone() string {
+	return Catalog.Format(msgs.locale, "wizardDone", nil)
+}
+
+// WizardStep says "Step {n} of {total}"
+// in the language the app shows.
+func WizardStep(n int, total int) string { return In(i18n.Locale()).WizardStep(n, total) }
+
+// WizardStep says "Step {n} of {total}"
+// in the language of msgs.
+func (msgs Messages) WizardStep(n int, total int) string {
+	return Catalog.Format(msgs.locale, "wizardStep", map[string]any{"n": n, "total": total})
+}
+
+// WizardWelcomeText says "birdie runs a small background service on this computer, the local daemon: your coding agents send their requests to …"
+// in the language the app shows.
+func WizardWelcomeText() string { return In(i18n.Locale()).WizardWelcomeText() }
+
+// WizardWelcomeText says "birdie runs a small background service on this computer, the local daemon: your coding agents send their requests to …"
+// in the language of msgs.
+func (msgs Messages) WizardWelcomeText() string {
+	return Catalog.Format(msgs.locale, "wizardWelcomeText", nil)
+}
+
+// WizardStart says "Start"
+// in the language the app shows.
+func WizardStart() string { return In(i18n.Locale()).WizardStart() }
+
+// WizardStart says "Start"
+// in the language of msgs.
+func (msgs Messages) WizardStart() string {
+	return Catalog.Format(msgs.locale, "wizardStart", nil)
+}
+
+// WizardInstallText says "The local daemon is installed as a service of your user account and starts when you log in. This device gets an admin…"
+// in the language the app shows.
+func WizardInstallText() string { return In(i18n.Locale()).WizardInstallText() }
+
+// WizardInstallText says "The local daemon is installed as a service of your user account and starts when you log in. This device gets an admin…"
+// in the language of msgs.
+func (msgs Messages) WizardInstallText() string {
+	return Catalog.Format(msgs.locale, "wizardInstallText", nil)
+}
+
+// WizardDevice says "Device name"
+// in the language the app shows.
+func WizardDevice() string { return In(i18n.Locale()).WizardDevice() }
+
+// WizardDevice says "Device name"
+// in the language of msgs.
+func (msgs Messages) WizardDevice() string {
+	return Catalog.Format(msgs.locale, "wizardDevice", nil)
+}
+
+// WizardInstalling says "Installing…"
+// in the language the app shows.
+func WizardInstalling() string { return In(i18n.Locale()).WizardInstalling() }
+
+// WizardInstalling says "Installing…"
+// in the language of msgs.
+func (msgs Messages) WizardInstalling() string {
+	return Catalog.Format(msgs.locale, "wizardInstalling", nil)
+}
+
+// WizardInstallButton says "Install"
+// in the language the app shows.
+func WizardInstallButton() string { return In(i18n.Locale()).WizardInstallButton() }
+
+// WizardInstallButton says "Install"
+// in the language of msgs.
+func (msgs Messages) WizardInstallButton() string {
+	return Catalog.Format(msgs.locale, "wizardInstallButton", nil)
+}
+
+// WizardProviderText says "Add the vendor whose models you want to use, with its API key. You can add more later."
+// in the language the app shows.
+func WizardProviderText() string { return In(i18n.Locale()).WizardProviderText() }
+
+// WizardProviderText says "Add the vendor whose models you want to use, with its API key. You can add more later."
+// in the language of msgs.
+func (msgs Messages) WizardProviderText() string {
+	return Catalog.Format(msgs.locale, "wizardProviderText", nil)
+}
+
+// WizardAgentText says "Pick an agent found on this computer and a model."
+// in the language the app shows.
+func WizardAgentText() string { return In(i18n.Locale()).WizardAgentText() }
+
+// WizardAgentText says "Pick an agent found on this computer and a model."
+// in the language of msgs.
+func (msgs Messages) WizardAgentText() string {
+	return Catalog.Format(msgs.locale, "wizardAgentText", nil)
+}
+
+// WizardSkip says "Skip"
+// in the language the app shows.
+func WizardSkip() string { return In(i18n.Locale()).WizardSkip() }
+
+// WizardSkip says "Skip"
+// in the language of msgs.
+func (msgs Messages) WizardSkip() string {
+	return Catalog.Format(msgs.locale, "wizardSkip", nil)
+}
+
+// WizardDoneText says "Agents reach birdie at this address:"
+// in the language the app shows.
+func WizardDoneText() string { return In(i18n.Locale()).WizardDoneText() }
+
+// WizardDoneText says "Agents reach birdie at this address:"
+// in the language of msgs.
+func (msgs Messages) WizardDoneText() string {
+	return Catalog.Format(msgs.locale, "wizardDoneText", nil)
+}
+
+// WizardDoneHint says "To check that an agent goes through birdie, use it once and look for its request on the Routes page."
+// in the language the app shows.
+func WizardDoneHint() string { return In(i18n.Locale()).WizardDoneHint() }
+
+// WizardDoneHint says "To check that an agent goes through birdie, use it once and look for its request on the Routes page."
+// in the language of msgs.
+func (msgs Messages) WizardDoneHint() string {
+	return Catalog.Format(msgs.locale, "wizardDoneHint", nil)
+}
+
+// WizardFinish says "Finish"
+// in the language the app shows.
+func WizardFinish() string { return In(i18n.Locale()).WizardFinish() }
+
+// WizardFinish says "Finish"
+// in the language of msgs.
+func (msgs Messages) WizardFinish() string {
+	return Catalog.Format(msgs.locale, "wizardFinish", nil)
+}
+
+// TrayDaemonRunning says "Local daemon running at {listen}"
+// in the language the app shows.
+func TrayDaemonRunning(listen string) string { return In(i18n.Locale()).TrayDaemonRunning(listen) }
+
+// TrayDaemonRunning says "Local daemon running at {listen}"
+// in the language of msgs.
+func (msgs Messages) TrayDaemonRunning(listen string) string {
+	return Catalog.Format(msgs.locale, "trayDaemonRunning", map[string]any{"listen": listen})
+}
+
+// TrayDaemonStopped says "Local daemon not running"
+// in the language the app shows.
+func TrayDaemonStopped() string { return In(i18n.Locale()).TrayDaemonStopped() }
+
+// TrayDaemonStopped says "Local daemon not running"
+// in the language of msgs.
+func (msgs Messages) TrayDaemonStopped() string {
+	return Catalog.Format(msgs.locale, "trayDaemonStopped", nil)
+}
+
+// TrayDaemonNotInstalled says "Local daemon not installed"
+// in the language the app shows.
+func TrayDaemonNotInstalled() string { return In(i18n.Locale()).TrayDaemonNotInstalled() }
+
+// TrayDaemonNotInstalled says "Local daemon not installed"
+// in the language of msgs.
+func (msgs Messages) TrayDaemonNotInstalled() string {
+	return Catalog.Format(msgs.locale, "trayDaemonNotInstalled", nil)
+}
+
+// NotifyStoppedTitle says "The local daemon stopped"
+// in the language the app shows.
+func NotifyStoppedTitle() string { return In(i18n.Locale()).NotifyStoppedTitle() }
+
+// NotifyStoppedTitle says "The local daemon stopped"
+// in the language of msgs.
+func (msgs Messages) NotifyStoppedTitle() string {
+	return Catalog.Format(msgs.locale, "notifyStoppedTitle", nil)
+}
+
+// NotifyStoppedBody says "Agents connected to it cannot reach their models. Open birdie to see its log and start it again."
+// in the language the app shows.
+func NotifyStoppedBody() string { return In(i18n.Locale()).NotifyStoppedBody() }
+
+// NotifyStoppedBody says "Agents connected to it cannot reach their models. Open birdie to see its log and start it again."
+// in the language of msgs.
+func (msgs Messages) NotifyStoppedBody() string {
+	return Catalog.Format(msgs.locale, "notifyStoppedBody", nil)
+}
+
+// NotifyUpdateTitle says "A newer local daemon is available"
+// in the language the app shows.
+func NotifyUpdateTitle() string { return In(i18n.Locale()).NotifyUpdateTitle() }
+
+// NotifyUpdateTitle says "A newer local daemon is available"
+// in the language of msgs.
+func (msgs Messages) NotifyUpdateTitle() string {
+	return Catalog.Format(msgs.locale, "notifyUpdateTitle", nil)
+}
+
+// NotifyUpdateBody says "Upgrade it in birdie's Settings."
+// in the language the app shows.
+func NotifyUpdateBody() string { return In(i18n.Locale()).NotifyUpdateBody() }
+
+// NotifyUpdateBody says "Upgrade it in birdie's Settings."
+// in the language of msgs.
+func (msgs Messages) NotifyUpdateBody() string {
+	return Catalog.Format(msgs.locale, "notifyUpdateBody", nil)
+}

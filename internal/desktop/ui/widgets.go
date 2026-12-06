@@ -156,9 +156,18 @@ func Table(c *Context, key string, columns []string, rows int, cell func(row, co
 
 // Dialog 是一个模态对话框：title 是标题，body 是内容（自己放按钮）。open 由调用方管。
 func Dialog(c *Context, key string, open *bool, title string, body func()) {
+	dialog(c, key, open, title, 26, body)
+}
+
+// WideDialog 是宽一些的对话框（表格、差异）。
+func WideDialog(c *Context, key string, open *bool, title string, body func()) {
+	dialog(c, key, open, title, 52, body)
+}
+
+func dialog(c *Context, key string, open *bool, title string, rem float32, body func()) {
 	mui.Box(c).Key(key).Children(func() {
 		components.Dialog(c, open, components.DialogOptions{Label: title}, func(panel mui.Element) {
-			panel.MinWidth(c.Theme().Rem(26))
+			panel.MinWidth(c.Theme().Rem(rem))
 			Heading(c, title)
 			body()
 		})

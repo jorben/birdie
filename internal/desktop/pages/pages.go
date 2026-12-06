@@ -112,6 +112,12 @@ type Shell struct {
 	Backend Backend
 	// Local 是本地 Daemon 的操作；nil 时设置页不显示那一节
 	Local LocalDaemon
+	// Agents 是本机 Agent 的操作；nil 时 Agents 页只显示占位
+	Agents AgentService
+	// Installer 是向导里安装本地 Daemon 的操作；ShowWizard 时窗口显示首次运行向导（§6.2）
+	Installer    Installer
+	ShowWizard   bool
+	OnWizardDone func()
 
 	// 回调在用户改了对应的东西之后调用（主线程上），Shell 自己的字段已经更新。可以为 nil。
 	OnPage        func(Page)
@@ -120,6 +126,8 @@ type Shell struct {
 	OnOpenAtLogin func(bool)
 	OnPrereleases func(bool)
 
+	wizard        wizard
+	agents        agentsPage
 	providers     providersPage
 	models        modelsPage
 	keys          keysPage
@@ -138,11 +146,13 @@ func (s *Shell) OnEvent(ev api.Event) {
 		if t, ok := decode[api.RouteTrace](ev); ok {
 			s.routes.onRoute(t)
 		}
+		s.agents.stale = true // 最近一次请求的时间可能变了
 	case api.EventUsage:
 		if r, ok := decode[api.UsageRecord](ev); ok {
 			s.usage.onUsage(r)
 		}
 	case api.EventResync:
+		s.agents.invalidate()
 		s.groups.invalidate()
 		s.routes.invalidate()
 		s.usage.invalidate()
@@ -159,8 +169,10 @@ func (s *Shell) OnEvent(ev api.Event) {
 			s.providers.invalidate()
 			s.models.invalidate()
 			s.groups.invalidate()
+			s.agents.invalidate()
 		case "keys":
 			s.keys.invalidate()
+			s.agents.invalidate()
 		case "admin-headers":
 			s.devices.invalidate()
 			s.keys.invalidate()
@@ -175,8 +187,11 @@ func (s *Shell) OnEvent(ev api.Event) {
 	}
 }
 
-// Left 是侧边栏。
+// Left 是侧边栏。向导期间是空的。
 func (s *Shell) Left(c *ui.Context) {
+	if s.ShowWizard && s.Installer != nil {
+		return
+	}
 	m := locales.In(c.Locale())
 	dui.Nav(c, m.NavSectionLocal(), func() {
 		for p := Page(0); p < pageCount; p++ {
@@ -190,8 +205,12 @@ func (s *Shell) Left(c *ui.Context) {
 	})
 }
 
-// Content 是右侧的当前页面。
+// Content 是右侧的当前页面；向导期间是向导。
 func (s *Shell) Content(c *ui.Context) {
+	if s.ShowWizard && s.Installer != nil {
+		s.Wizard(c)
+		return
+	}
 	m := locales.In(c.Locale())
 	dui.Page(c, s.Page.title(m), func() {
 		s.statusBanner(c, m)
@@ -199,6 +218,8 @@ func (s *Shell) Content(c *ui.Context) {
 		switch {
 		case s.Page == Settings:
 			s.settings(c, m)
+		case s.Page == Agents:
+			s.agentsView(c, m)
 		case b == nil:
 			dui.Muted(c, m.PageComingSoon())
 		case s.Page == Providers:

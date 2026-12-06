@@ -4,6 +4,7 @@
 //	go tool mygo dev                 同上，改了代码自动重启
 //	go tool mygo build               正式版的安装包（W11）
 //	birdie-desktop --check-agent F   校验一份 Agent 声明，打印路径和试写差异（docs/m2/01-plan.md §7.2）
+//	birdie-desktop --uninstall-cleanup  不开界面卸载：还原 Agent、卸载本地 Daemon（保留它的数据）、删除桌面端的数据（§5.6）
 package main
 
 import (
@@ -22,6 +23,9 @@ func main() {
 			os.Exit(1)
 		}
 		return
+	}
+	if app.IsCleanup(os.Args[1:]) {
+		os.Exit(app.UninstallCleanup(os.Stdout, os.Stderr))
 	}
 	os.Exit(app.Run())
 }

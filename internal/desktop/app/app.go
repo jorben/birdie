@@ -6,6 +6,7 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -30,6 +31,8 @@ type app struct {
 	shell *pages.Shell
 	win   *dui.Shell
 	tray  *mygo.Tray
+	ctl   *controller
+	stop  context.CancelFunc
 	// quitting 从退出开始（OnBeforeQuit）到退出被取消（OnQuitCanceled）为真：这期间关闭窗口不拦。
 	quitting bool
 }
@@ -98,6 +101,9 @@ func Run() int {
 		if a.tray != nil {
 			a.tray.Destroy()
 		}
+		if a.stop != nil {
+			a.stop()
+		}
 	})
 	mygo.App.WhenReady(a.ready)
 	if err := mygo.App.Run(); err != nil {
@@ -106,6 +112,13 @@ func Run() int {
 	}
 	logger.Info("quit")
 	return 0
+}
+
+// invalidate 请窗口重画（主线程上调用）。
+func (a *app) invalidate() {
+	if a.win != nil {
+		a.win.Window().Invalidate()
+	}
 }
 
 func (a *app) prefsPath() string { return filepath.Join(a.dirs.Data, "prefs.json") }
@@ -134,7 +147,35 @@ func (a *app) ready() {
 			a.savePrefs()
 		},
 		// MyGo 自己记住选择，并通知所有窗口重画、OnLocaleChanged 更新托盘菜单
-		OnLanguage: mygo.App.SetLocale,
+		OnLanguage:  mygo.App.SetLocale,
+		OpenAtLogin: mygo.App.OpenAtLogin(),
+		OnOpenAtLogin: func(on bool) {
+			if err := mygo.App.SetOpenAtLogin(on); err != nil {
+				a.log.Warn("open at login", "err", err)
+			}
+		},
+		Prereleases: a.prefs.Prereleases,
+		OnPrereleases: func(on bool) {
+			a.prefs.Prereleases = on
+			a.savePrefs()
+			applyPrereleases(on)
+		},
+		ShowWizard: !a.prefs.WizardDone,
+		OnWizardDone: func() {
+			a.prefs.WizardDone = true
+			a.savePrefs()
+		},
+	}
+	ctx, stop := context.WithCancel(context.Background())
+	a.stop = stop
+	ctl, err := newController(a, ctx)
+	if err != nil {
+		a.log.Error("start the controller", "err", err)
+	} else {
+		a.ctl = ctl
+		a.shell.Backend, a.shell.Local, a.shell.Agents, a.shell.Installer = ctl, ctl, ctl.agents, ctl
+		// 向导没走完，或者本地 Daemon 没装（卸载过）：显示向导，从没做完的那一步继续（§6.2）
+		a.shell.ShowWizard = !a.prefs.WizardDone || !ctl.Registered()
 	}
 	a.win = dui.NewShell(dui.ShellOptions{
 		Title:    a.id.Name,
@@ -184,9 +225,24 @@ func (a *app) setupTray() {
 	t.OnClick(a.showWindow) // Windows 上左键单击图标、Linux 上激活图标
 }
 
+// messages 是界面现在的语言的文案。
+func (a *app) messages() locales.Messages { return locales.In(mygo.App.Locale()) }
+
 func (a *app) trayMenu() *mygo.Menu {
-	m := locales.In(mygo.App.Locale())
+	m := a.messages()
+	status := m.TrayDaemonNotInstalled()
+	if a.ctl != nil {
+		switch li := a.ctl.localInfo; {
+		case li.Running:
+			status = m.TrayDaemonRunning(li.Listen)
+		case li.Installed:
+			status = m.TrayDaemonStopped()
+		}
+	}
 	return mygo.NewMenu([]*mygo.MenuItem{
+		// 本地 Daemon 的状态（§W10）：只是显示
+		{Label: status, Disabled: true},
+		mygo.Separator(),
 		{Label: m.TrayOpen(a.id.Name), Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
 		mygo.Separator(),
 		// 退出桌面端不影响本地 Daemon：它是用户级服务（§11 第 9 条）

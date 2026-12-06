@@ -16,7 +16,15 @@ type prefs struct {
 	Version int    `json:"version"`
 	Theme   string `json:"theme,omitempty"` // system、light、dark
 	Page    string `json:"page,omitempty"`  // 上次打开的页面（pages.Page.ID）
+	// WizardDone：首次运行向导走完了（只记这一条；每一步的结果在 Daemon 和 Agent 配置里，§6.2）
+	WizardDone bool `json:"wizardDone,omitempty"`
+	// Proxy 是本地 Daemon 的出站代理（写进服务定义，§5.7）。可能带用户名和密码：文件是 0600
+	Proxy string `json:"proxy,omitempty"`
+	// Prereleases：接收预发布版本（§8）
+	Prereleases bool `json:"prereleases,omitempty"`
 }
+
+func (p prefs) proxyEnv() []string { return proxyEnv(p.Proxy) }
 
 const prefsVersion = 1
 
