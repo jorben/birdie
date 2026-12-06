@@ -1,9 +1,14 @@
 package gateway
 
 import (
+	"context"
 	"encoding/json"
+	"io"
+	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/jorben/birdie/pkg/api"
 )
 
 // agyBody 是 Antigravity CLI（agy 1.5）发的 Gemini 请求形状（2026-12-06 抓包）：工具结果的
@@ -56,3 +61,23 @@ func TestAgyToolResultsCrossProtocols(t *testing.T) {
 }
 
 func s2(v any, k string) string { m, _ := v.(map[string]any); s, _ := m[k].(string); return s }
+
+// 原样转发的 Gemini 流：上游流里的注释行不转给客户端（agy 碰到注释行会报错）。
+func TestGeminiPassthroughDropsComments(t *testing.T) {
+	e := newEnv(t)
+	srv := httptestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, ": keepalive\n\n")
+		io.WriteString(w, `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"po"}]},"index":0}]}`+"\n\n")
+		io.WriteString(w, ": keepalive\n\n")
+		io.WriteString(w, `data: {"candidates":[{"content":{"role":"model","parts":[{"text":"ng"}]},"finishReason":"STOP","index":0}],"usageMetadata":{"promptTokenCount":3,"candidatesTokenCount":1}}`+"\n\n")
+	})
+	if _, err := e.ps.Create(context.Background(), api.ProviderSpec{ID: "gem", Preset: "custom", Endpoints: api.Endpoints{Gemini: srv + "/v1beta"},
+		Keys: []api.ProviderKeySpec{{Secret: "k"}}}); err != nil {
+		t.Fatal(err)
+	}
+	status, out, _ := e.do("gemini", "gem/m", true, `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
+	if status != 200 || strings.Contains(out, "keepalive") || !strings.Contains(out, `"ng"`) {
+		t.Fatalf("%d %q", status, out)
+	}
+}

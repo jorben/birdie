@@ -413,7 +413,8 @@ func TestFirstByteTimeout(t *testing.T) {
 	}
 }
 
-// 开始输出后上游停顿超过心跳间隔：Chat 发 SSE 注释，Anthropic 发 event: ping。
+// 开始输出后上游停顿超过心跳间隔：Chat 发 SSE 注释，Anthropic 发 event: ping；Gemini（alt=sse）
+// 什么都不发，agy 碰到注释行会报错。
 func TestHeartbeat(t *testing.T) {
 	old := heartbeatEvery
 	heartbeatEvery = 100 * time.Millisecond
@@ -429,6 +430,10 @@ func TestHeartbeat(t *testing.T) {
 	_, out, _ = e.do("anthropic", "p/m", true, anthBody("p/m", true))
 	if !strings.Contains(out, "event: ping") || !strings.Contains(out, "message_stop") {
 		t.Fatalf("anthropic: %q", out)
+	}
+	_, out, _ = e.do("gemini", "p/m", true, `{"contents":[{"role":"user","parts":[{"text":"hi"}]}]}`)
+	if strings.Contains(out, "ping") || !strings.Contains(out, "finishReason") {
+		t.Fatalf("gemini: %q", out)
 	}
 }
 

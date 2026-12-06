@@ -12,8 +12,9 @@ import (
 var heartbeatEvery = 15 * time.Second
 
 // pulse 包着给客户端的 ResponseWriter：开始输出后，heartbeatEvery 内没有写入就插一个心跳
-// （Anthropic 是 event: ping，其余是 SSE 注释 : ping）。每次 Write 都是完整的事件，心跳只会落在
-// 事件之间。Gemini 的 JSON 数组流插不了注释，不发心跳。
+// （Anthropic 是 event: ping，Chat、Responses 是 SSE 注释 : ping）。每次 Write 都是完整的事件，心跳只会落在
+// 事件之间。Gemini 的流不发心跳：JSON 数组流插不了注释；alt=sse 的流里，Antigravity CLI（agy 1.5）
+// 碰到注释行就报错结束这一轮（2026-12-06 实测，magpie #934 同样的结论），Google 自己也不发。
 type pulse struct {
 	w      http.ResponseWriter
 	rc     *http.ResponseController
@@ -23,10 +24,10 @@ type pulse struct {
 	closed bool
 }
 
-func newPulse(w http.ResponseWriter, proto wire.Proto, noBeat bool) *pulse {
+func newPulse(w http.ResponseWriter, proto wire.Proto) *pulse {
 	p := &pulse{w: w, rc: http.NewResponseController(w)}
 	switch {
-	case noBeat:
+	case proto == wire.Gemini:
 	case proto == wire.Anthropic:
 		p.ping = []byte("event: ping\ndata: {\"type\": \"ping\"}\n\n")
 	default:

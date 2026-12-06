@@ -245,6 +245,10 @@ func (g *Gateway) passStream(ctx context.Context, w http.ResponseWriter, c *call
 				}
 			}
 		}
+		if data == nil && c.proto == wire.Gemini {
+			// Gemini 的流不转上游的注释（: keepalive 之类）：agy 碰到注释行会报错（见 pulse.go）
+			continue
+		}
 		if out == nil {
 			held = append(held, block)
 			if data == nil {
@@ -253,7 +257,7 @@ func (g *Gateway) passStream(ctx context.Context, w http.ResponseWriter, c *call
 			wire.SetStreamHeaders(w.Header())
 			w.WriteHeader(resp.StatusCode)
 			c.commit(g.now())
-			out = newPulse(w, c.proto, false)
+			out = newPulse(w, c.proto)
 			for _, b := range held {
 				if _, err := out.Write(b); err != nil {
 					return outcome{committed: true, failure: routing.Failure{Why: routing.WhyCanceled, Status: 499, Message: "client went away"}}
@@ -378,7 +382,7 @@ func eventSource(evs []wire.Event) func() ([]wire.Event, error) {
 // convertEvents 把 IR 事件写成客户端协议的流。先攒着，出现第一段内容（或回复结束）才开始写：
 // 之前出错可以换候选。
 func (g *Gateway) convertEvents(ctx context.Context, w http.ResponseWriter, c *call, pr *prepared, next func() ([]wire.Event, error)) outcome {
-	out := newPulse(w, c.proto, c.proto == wire.Gemini && !c.geminiSSE)
+	out := newPulse(w, c.proto)
 	defer out.Close()
 	sw := wire.NewSSEWriter(out)
 	sw.Array = c.proto == wire.Gemini && !c.geminiSSE
