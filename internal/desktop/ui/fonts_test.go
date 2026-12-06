@@ -5,7 +5,6 @@ import (
 	"os"
 	"runtime"
 	"testing"
-	"unicode"
 
 	mui "github.com/egoist/mygo/ui"
 	"golang.org/x/image/font/sfnt"
@@ -34,7 +33,9 @@ func TestFallbackFontCoversCatalog(t *testing.T) {
 			continue
 		}
 		for _, r := range s {
-			if r <= unicode.MaxASCII || missing[r] {
+			// 中日韩的部首和汉字从 U+2E80 起；在这之前的（•、·、—）是拉丁字体就有的，Linux 上没有中文字体时
+			// 也画得出来（DejaVu 等）
+			if r < 0x2E80 || missing[r] {
 				continue
 			}
 			if g, err := f.GlyphIndex(&buf, r); err != nil || g == 0 {

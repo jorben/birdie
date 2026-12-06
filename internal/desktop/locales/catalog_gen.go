@@ -359,3 +359,2123 @@ func TrayQuit(app string) string { return In(i18n.Locale()).TrayQuit(app) }
 func (msgs Messages) TrayQuit(app string) string {
 	return Catalog.Format(msgs.locale, "trayQuit", map[string]any{"app": app})
 }
+
+// Cancel says "Cancel"
+// in the language the app shows.
+func Cancel() string { return In(i18n.Locale()).Cancel() }
+
+// Cancel says "Cancel"
+// in the language of msgs.
+func (msgs Messages) Cancel() string {
+	return Catalog.Format(msgs.locale, "cancel", nil)
+}
+
+// Create says "Create"
+// in the language the app shows.
+func Create() string { return In(i18n.Locale()).Create() }
+
+// Create says "Create"
+// in the language of msgs.
+func (msgs Messages) Create() string {
+	return Catalog.Format(msgs.locale, "create", nil)
+}
+
+// Delete says "Delete"
+// in the language the app shows.
+func Delete() string { return In(i18n.Locale()).Delete() }
+
+// Delete says "Delete"
+// in the language of msgs.
+func (msgs Messages) Delete() string {
+	return Catalog.Format(msgs.locale, "delete", nil)
+}
+
+// Edit says "Edit"
+// in the language the app shows.
+func Edit() string { return In(i18n.Locale()).Edit() }
+
+// Edit says "Edit"
+// in the language of msgs.
+func (msgs Messages) Edit() string {
+	return Catalog.Format(msgs.locale, "edit", nil)
+}
+
+// Save says "Save"
+// in the language the app shows.
+func Save() string { return In(i18n.Locale()).Save() }
+
+// Save says "Save"
+// in the language of msgs.
+func (msgs Messages) Save() string {
+	return Catalog.Format(msgs.locale, "save", nil)
+}
+
+// Saved says "Saved."
+// in the language the app shows.
+func Saved() string { return In(i18n.Locale()).Saved() }
+
+// Saved says "Saved."
+// in the language of msgs.
+func (msgs Messages) Saved() string {
+	return Catalog.Format(msgs.locale, "saved", nil)
+}
+
+// Done says "Done"
+// in the language the app shows.
+func Done() string { return In(i18n.Locale()).Done() }
+
+// Done says "Done"
+// in the language of msgs.
+func (msgs Messages) Done() string {
+	return Catalog.Format(msgs.locale, "done", nil)
+}
+
+// Copy says "Copy"
+// in the language the app shows.
+func Copy() string { return In(i18n.Locale()).Copy() }
+
+// Copy says "Copy"
+// in the language of msgs.
+func (msgs Messages) Copy() string {
+	return Catalog.Format(msgs.locale, "copy", nil)
+}
+
+// Copied says "Copied"
+// in the language the app shows.
+func Copied() string { return In(i18n.Locale()).Copied() }
+
+// Copied says "Copied"
+// in the language of msgs.
+func (msgs Messages) Copied() string {
+	return Catalog.Format(msgs.locale, "copied", nil)
+}
+
+// Loading says "Loading…"
+// in the language the app shows.
+func Loading() string { return In(i18n.Locale()).Loading() }
+
+// Loading says "Loading…"
+// in the language of msgs.
+func (msgs Messages) Loading() string {
+	return Catalog.Format(msgs.locale, "loading", nil)
+}
+
+// Disabled says "Disabled"
+// in the language the app shows.
+func Disabled() string { return In(i18n.Locale()).Disabled() }
+
+// Disabled says "Disabled"
+// in the language of msgs.
+func (msgs Messages) Disabled() string {
+	return Catalog.Format(msgs.locale, "disabled", nil)
+}
+
+// ConflictReloaded says "Another device changed this while you were editing. It has been reloaded; make your change again."
+// in the language the app shows.
+func ConflictReloaded() string { return In(i18n.Locale()).ConflictReloaded() }
+
+// ConflictReloaded says "Another device changed this while you were editing. It has been reloaded; make your change again."
+// in the language of msgs.
+func (msgs Messages) ConflictReloaded() string {
+	return Catalog.Format(msgs.locale, "conflictReloaded", nil)
+}
+
+// SecretOnce says "Copy it now: it will not be shown again once this window closes."
+// in the language the app shows.
+func SecretOnce() string { return In(i18n.Locale()).SecretOnce() }
+
+// SecretOnce says "Copy it now: it will not be shown again once this window closes."
+// in the language of msgs.
+func (msgs Messages) SecretOnce() string {
+	return Catalog.Format(msgs.locale, "secretOnce", nil)
+}
+
+// ErrorUnknown says "Error {code}: {detail}"
+// in the language the app shows.
+func ErrorUnknown(code string, detail string) string {
+	return In(i18n.Locale()).ErrorUnknown(code, detail)
+}
+
+// ErrorUnknown says "Error {code}: {detail}"
+// in the language of msgs.
+func (msgs Messages) ErrorUnknown(code string, detail string) string {
+	return Catalog.Format(msgs.locale, "errorUnknown", map[string]any{"code": code, "detail": detail})
+}
+
+// ErrorOther says "Failed: {detail}"
+// in the language the app shows.
+func ErrorOther(detail string) string { return In(i18n.Locale()).ErrorOther(detail) }
+
+// ErrorOther says "Failed: {detail}"
+// in the language of msgs.
+func (msgs Messages) ErrorOther(detail string) string {
+	return Catalog.Format(msgs.locale, "errorOther", map[string]any{"detail": detail})
+}
+
+// StatusConnecting says "Connecting to the local daemon…"
+// in the language the app shows.
+func StatusConnecting() string { return In(i18n.Locale()).StatusConnecting() }
+
+// StatusConnecting says "Connecting to the local daemon…"
+// in the language of msgs.
+func (msgs Messages) StatusConnecting() string {
+	return Catalog.Format(msgs.locale, "statusConnecting", nil)
+}
+
+// StatusOffline says "The local daemon is offline. The pages show the last data they had; changes are unavailable until it is back."
+// in the language the app shows.
+func StatusOffline() string { return In(i18n.Locale()).StatusOffline() }
+
+// StatusOffline says "The local daemon is offline. The pages show the last data they had; changes are unavailable until it is back."
+// in the language of msgs.
+func (msgs Messages) StatusOffline() string {
+	return Catalog.Format(msgs.locale, "statusOffline", nil)
+}
+
+// StatusUnauthorized says "This device is no longer authorized for the instance (its admin header was removed)."
+// in the language the app shows.
+func StatusUnauthorized() string { return In(i18n.Locale()).StatusUnauthorized() }
+
+// StatusUnauthorized says "This device is no longer authorized for the instance (its admin header was removed)."
+// in the language of msgs.
+func (msgs Messages) StatusUnauthorized() string {
+	return Catalog.Format(msgs.locale, "statusUnauthorized", nil)
+}
+
+// StatusIncompatible says "The local daemon speaks admin API {have}, this app needs {want}: upgrade the local daemon in Settings."
+// in the language the app shows.
+func StatusIncompatible(have string, want string) string {
+	return In(i18n.Locale()).StatusIncompatible(have, want)
+}
+
+// StatusIncompatible says "The local daemon speaks admin API {have}, this app needs {want}: upgrade the local daemon in Settings."
+// in the language of msgs.
+func (msgs Messages) StatusIncompatible(have string, want string) string {
+	return Catalog.Format(msgs.locale, "statusIncompatible", map[string]any{"have": have, "want": want})
+}
+
+// ProvidersIntro says "Upstream vendors whose models the instance serves."
+// in the language the app shows.
+func ProvidersIntro() string { return In(i18n.Locale()).ProvidersIntro() }
+
+// ProvidersIntro says "Upstream vendors whose models the instance serves."
+// in the language of msgs.
+func (msgs Messages) ProvidersIntro() string {
+	return Catalog.Format(msgs.locale, "providersIntro", nil)
+}
+
+// ProvidersNew says "Add provider"
+// in the language the app shows.
+func ProvidersNew() string { return In(i18n.Locale()).ProvidersNew() }
+
+// ProvidersNew says "Add provider"
+// in the language of msgs.
+func (msgs Messages) ProvidersNew() string {
+	return Catalog.Format(msgs.locale, "providersNew", nil)
+}
+
+// ProvidersEmpty says "No provider yet. Add one to start serving models."
+// in the language the app shows.
+func ProvidersEmpty() string { return In(i18n.Locale()).ProvidersEmpty() }
+
+// ProvidersEmpty says "No provider yet. Add one to start serving models."
+// in the language of msgs.
+func (msgs Messages) ProvidersEmpty() string {
+	return Catalog.Format(msgs.locale, "providersEmpty", nil)
+}
+
+// ProvidersTest says "Test"
+// in the language the app shows.
+func ProvidersTest() string { return In(i18n.Locale()).ProvidersTest() }
+
+// ProvidersTest says "Test"
+// in the language of msgs.
+func (msgs Messages) ProvidersTest() string {
+	return Catalog.Format(msgs.locale, "providersTest", nil)
+}
+
+// ProvidersRefreshModels says "Refresh models"
+// in the language the app shows.
+func ProvidersRefreshModels() string { return In(i18n.Locale()).ProvidersRefreshModels() }
+
+// ProvidersRefreshModels says "Refresh models"
+// in the language of msgs.
+func (msgs Messages) ProvidersRefreshModels() string {
+	return Catalog.Format(msgs.locale, "providersRefreshModels", nil)
+}
+
+// ProvidersSummary says "{protocols} · {keys} keys · {models} models"
+// in the language the app shows.
+func ProvidersSummary(protocols string, keys int, models int) string {
+	return In(i18n.Locale()).ProvidersSummary(protocols, keys, models)
+}
+
+// ProvidersSummary says "{protocols} · {keys} keys · {models} models"
+// in the language of msgs.
+func (msgs Messages) ProvidersSummary(protocols string, keys int, models int) string {
+	return Catalog.Format(msgs.locale, "providersSummary", map[string]any{"protocols": protocols, "keys": keys, "models": models})
+}
+
+// ProvidersKey says "Key {name}: ••••{last4}"
+// in the language the app shows.
+func ProvidersKey(name string, last4 string) string {
+	return In(i18n.Locale()).ProvidersKey(name, last4)
+}
+
+// ProvidersKey says "Key {name}: ••••{last4}"
+// in the language of msgs.
+func (msgs Messages) ProvidersKey(name string, last4 string) string {
+	return Catalog.Format(msgs.locale, "providersKey", map[string]any{"name": name, "last4": last4})
+}
+
+// ProvidersKeyUndecryptable says "cannot be decrypted, enter it again"
+// in the language the app shows.
+func ProvidersKeyUndecryptable() string { return In(i18n.Locale()).ProvidersKeyUndecryptable() }
+
+// ProvidersKeyUndecryptable says "cannot be decrypted, enter it again"
+// in the language of msgs.
+func (msgs Messages) ProvidersKeyUndecryptable() string {
+	return Catalog.Format(msgs.locale, "providersKeyUndecryptable", nil)
+}
+
+// ProvidersModelsError says "Fetching the model list failed: {error}"
+// in the language the app shows.
+func ProvidersModelsError(error string) string { return In(i18n.Locale()).ProvidersModelsError(error) }
+
+// ProvidersModelsError says "Fetching the model list failed: {error}"
+// in the language of msgs.
+func (msgs Messages) ProvidersModelsError(error string) string {
+	return Catalog.Format(msgs.locale, "providersModelsError", map[string]any{"error": error})
+}
+
+// ProvidersTestOK says "{key}: OK ({ms} ms)"
+// in the language the app shows.
+func ProvidersTestOK(key string, ms int) string { return In(i18n.Locale()).ProvidersTestOK(key, ms) }
+
+// ProvidersTestOK says "{key}: OK ({ms} ms)"
+// in the language of msgs.
+func (msgs Messages) ProvidersTestOK(key string, ms int) string {
+	return Catalog.Format(msgs.locale, "providersTestOK", map[string]any{"key": key, "ms": ms})
+}
+
+// ProvidersTestFailed says "{key}: failed ({error})"
+// in the language the app shows.
+func ProvidersTestFailed(key string, error string) string {
+	return In(i18n.Locale()).ProvidersTestFailed(key, error)
+}
+
+// ProvidersTestFailed says "{key}: failed ({error})"
+// in the language of msgs.
+func (msgs Messages) ProvidersTestFailed(key string, error string) string {
+	return Catalog.Format(msgs.locale, "providersTestFailed", map[string]any{"key": key, "error": error})
+}
+
+// ProvidersPreset says "Preset"
+// in the language the app shows.
+func ProvidersPreset() string { return In(i18n.Locale()).ProvidersPreset() }
+
+// ProvidersPreset says "Preset"
+// in the language of msgs.
+func (msgs Messages) ProvidersPreset() string {
+	return Catalog.Format(msgs.locale, "providersPreset", nil)
+}
+
+// ProvidersRegion says "Region or plan"
+// in the language the app shows.
+func ProvidersRegion() string { return In(i18n.Locale()).ProvidersRegion() }
+
+// ProvidersRegion says "Region or plan"
+// in the language of msgs.
+func (msgs Messages) ProvidersRegion() string {
+	return Catalog.Format(msgs.locale, "providersRegion", nil)
+}
+
+// ProvidersID says "ID (how models are named: <id>/<model>)"
+// in the language the app shows.
+func ProvidersID() string { return In(i18n.Locale()).ProvidersID() }
+
+// ProvidersID says "ID (how models are named: <id>/<model>)"
+// in the language of msgs.
+func (msgs Messages) ProvidersID() string {
+	return Catalog.Format(msgs.locale, "providersID", nil)
+}
+
+// ProvidersProtocol says "Protocol"
+// in the language the app shows.
+func ProvidersProtocol() string { return In(i18n.Locale()).ProvidersProtocol() }
+
+// ProvidersProtocol says "Protocol"
+// in the language of msgs.
+func (msgs Messages) ProvidersProtocol() string {
+	return Catalog.Format(msgs.locale, "providersProtocol", nil)
+}
+
+// ProvidersBaseURL says "Base URL"
+// in the language the app shows.
+func ProvidersBaseURL() string { return In(i18n.Locale()).ProvidersBaseURL() }
+
+// ProvidersBaseURL says "Base URL"
+// in the language of msgs.
+func (msgs Messages) ProvidersBaseURL() string {
+	return Catalog.Format(msgs.locale, "providersBaseURL", nil)
+}
+
+// ProvidersAPIKey says "API key"
+// in the language the app shows.
+func ProvidersAPIKey() string { return In(i18n.Locale()).ProvidersAPIKey() }
+
+// ProvidersAPIKey says "API key"
+// in the language of msgs.
+func (msgs Messages) ProvidersAPIKey() string {
+	return Catalog.Format(msgs.locale, "providersAPIKey", nil)
+}
+
+// ProvidersKeysAt says "Get a key at {url}"
+// in the language the app shows.
+func ProvidersKeysAt(url string) string { return In(i18n.Locale()).ProvidersKeysAt(url) }
+
+// ProvidersKeysAt says "Get a key at {url}"
+// in the language of msgs.
+func (msgs Messages) ProvidersKeysAt(url string) string {
+	return Catalog.Format(msgs.locale, "providersKeysAt", map[string]any{"url": url})
+}
+
+// ProvidersCreated says "Added {id} with {models} models."
+// in the language the app shows.
+func ProvidersCreated(id string, models int) string {
+	return In(i18n.Locale()).ProvidersCreated(id, models)
+}
+
+// ProvidersCreated says "Added {id} with {models} models."
+// in the language of msgs.
+func (msgs Messages) ProvidersCreated(id string, models int) string {
+	return Catalog.Format(msgs.locale, "providersCreated", map[string]any{"id": id, "models": models})
+}
+
+// ProvidersDeleted says "Deleted {id}."
+// in the language the app shows.
+func ProvidersDeleted(id string) string { return In(i18n.Locale()).ProvidersDeleted(id) }
+
+// ProvidersDeleted says "Deleted {id}."
+// in the language of msgs.
+func (msgs Messages) ProvidersDeleted(id string) string {
+	return Catalog.Format(msgs.locale, "providersDeleted", map[string]any{"id": id})
+}
+
+// ProvidersDeleteTitle says "Delete {id}?"
+// in the language the app shows.
+func ProvidersDeleteTitle(id string) string { return In(i18n.Locale()).ProvidersDeleteTitle(id) }
+
+// ProvidersDeleteTitle says "Delete {id}?"
+// in the language of msgs.
+func (msgs Messages) ProvidersDeleteTitle(id string) string {
+	return Catalog.Format(msgs.locale, "providersDeleteTitle", map[string]any{"id": id})
+}
+
+// ProvidersDeleteMessage says "Its models disappear from every agent that uses them. A provider routing groups still use cannot be deleted; the erro…"
+// in the language the app shows.
+func ProvidersDeleteMessage() string { return In(i18n.Locale()).ProvidersDeleteMessage() }
+
+// ProvidersDeleteMessage says "Its models disappear from every agent that uses them. A provider routing groups still use cannot be deleted; the erro…"
+// in the language of msgs.
+func (msgs Messages) ProvidersDeleteMessage() string {
+	return Catalog.Format(msgs.locale, "providersDeleteMessage", nil)
+}
+
+// ProvidersEditTitle says "Edit {id}"
+// in the language the app shows.
+func ProvidersEditTitle(id string) string { return In(i18n.Locale()).ProvidersEditTitle(id) }
+
+// ProvidersEditTitle says "Edit {id}"
+// in the language of msgs.
+func (msgs Messages) ProvidersEditTitle(id string) string {
+	return Catalog.Format(msgs.locale, "providersEditTitle", map[string]any{"id": id})
+}
+
+// ProvidersName says "Name"
+// in the language the app shows.
+func ProvidersName() string { return In(i18n.Locale()).ProvidersName() }
+
+// ProvidersName says "Name"
+// in the language of msgs.
+func (msgs Messages) ProvidersName() string {
+	return Catalog.Format(msgs.locale, "providersName", nil)
+}
+
+// ProvidersReplaceKey says "Replace the key (now ••••{last4})"
+// in the language the app shows.
+func ProvidersReplaceKey(last4 string) string { return In(i18n.Locale()).ProvidersReplaceKey(last4) }
+
+// ProvidersReplaceKey says "Replace the key (now ••••{last4})"
+// in the language of msgs.
+func (msgs Messages) ProvidersReplaceKey(last4 string) string {
+	return Catalog.Format(msgs.locale, "providersReplaceKey", map[string]any{"last4": last4})
+}
+
+// ProvidersKeepKey says "leave empty to keep it"
+// in the language the app shows.
+func ProvidersKeepKey() string { return In(i18n.Locale()).ProvidersKeepKey() }
+
+// ProvidersKeepKey says "leave empty to keep it"
+// in the language of msgs.
+func (msgs Messages) ProvidersKeepKey() string {
+	return Catalog.Format(msgs.locale, "providersKeepKey", nil)
+}
+
+// ProvidersProxy says "Proxy for this provider (empty: the environment's, \"direct\": none)"
+// in the language the app shows.
+func ProvidersProxy() string { return In(i18n.Locale()).ProvidersProxy() }
+
+// ProvidersProxy says "Proxy for this provider (empty: the environment's, \"direct\": none)"
+// in the language of msgs.
+func (msgs Messages) ProvidersProxy() string {
+	return Catalog.Format(msgs.locale, "providersProxy", nil)
+}
+
+// ModelsCatalog says "Model catalog: {source}, {count} models, updated {when}"
+// in the language the app shows.
+func ModelsCatalog(source string, count int, when string) string {
+	return In(i18n.Locale()).ModelsCatalog(source, count, when)
+}
+
+// ModelsCatalog says "Model catalog: {source}, {count} models, updated {when}"
+// in the language of msgs.
+func (msgs Messages) ModelsCatalog(source string, count int, when string) string {
+	return Catalog.Format(msgs.locale, "modelsCatalog", map[string]any{"source": source, "count": count, "when": when})
+}
+
+// ModelsCatalogError says "Updating the catalog failed: {error}"
+// in the language the app shows.
+func ModelsCatalogError(error string) string { return In(i18n.Locale()).ModelsCatalogError(error) }
+
+// ModelsCatalogError says "Updating the catalog failed: {error}"
+// in the language of msgs.
+func (msgs Messages) ModelsCatalogError(error string) string {
+	return Catalog.Format(msgs.locale, "modelsCatalogError", map[string]any{"error": error})
+}
+
+// ModelsRefreshCatalog says "Update catalog"
+// in the language the app shows.
+func ModelsRefreshCatalog() string { return In(i18n.Locale()).ModelsRefreshCatalog() }
+
+// ModelsRefreshCatalog says "Update catalog"
+// in the language of msgs.
+func (msgs Messages) ModelsRefreshCatalog() string {
+	return Catalog.Format(msgs.locale, "modelsRefreshCatalog", nil)
+}
+
+// ModelsEmpty says "No model yet: add a provider first."
+// in the language the app shows.
+func ModelsEmpty() string { return In(i18n.Locale()).ModelsEmpty() }
+
+// ModelsEmpty says "No model yet: add a provider first."
+// in the language of msgs.
+func (msgs Messages) ModelsEmpty() string {
+	return Catalog.Format(msgs.locale, "modelsEmpty", nil)
+}
+
+// ModelsColID says "Model"
+// in the language the app shows.
+func ModelsColID() string { return In(i18n.Locale()).ModelsColID() }
+
+// ModelsColID says "Model"
+// in the language of msgs.
+func (msgs Messages) ModelsColID() string {
+	return Catalog.Format(msgs.locale, "modelsColID", nil)
+}
+
+// ModelsColKind says "Kind"
+// in the language the app shows.
+func ModelsColKind() string { return In(i18n.Locale()).ModelsColKind() }
+
+// ModelsColKind says "Kind"
+// in the language of msgs.
+func (msgs Messages) ModelsColKind() string {
+	return Catalog.Format(msgs.locale, "modelsColKind", nil)
+}
+
+// ModelsColContext says "Context"
+// in the language the app shows.
+func ModelsColContext() string { return In(i18n.Locale()).ModelsColContext() }
+
+// ModelsColContext says "Context"
+// in the language of msgs.
+func (msgs Messages) ModelsColContext() string {
+	return Catalog.Format(msgs.locale, "modelsColContext", nil)
+}
+
+// ModelsColPrice says "Price (per M tokens)"
+// in the language the app shows.
+func ModelsColPrice() string { return In(i18n.Locale()).ModelsColPrice() }
+
+// ModelsColPrice says "Price (per M tokens)"
+// in the language of msgs.
+func (msgs Messages) ModelsColPrice() string {
+	return Catalog.Format(msgs.locale, "modelsColPrice", nil)
+}
+
+// ModelsColEfforts says "Reasoning"
+// in the language the app shows.
+func ModelsColEfforts() string { return In(i18n.Locale()).ModelsColEfforts() }
+
+// ModelsColEfforts says "Reasoning"
+// in the language of msgs.
+func (msgs Messages) ModelsColEfforts() string {
+	return Catalog.Format(msgs.locale, "modelsColEfforts", nil)
+}
+
+// KeysIntro says "Keys clients use on the inference address. Keys agents use are issued when they are connected."
+// in the language the app shows.
+func KeysIntro() string { return In(i18n.Locale()).KeysIntro() }
+
+// KeysIntro says "Keys clients use on the inference address. Keys agents use are issued when they are connected."
+// in the language of msgs.
+func (msgs Messages) KeysIntro() string {
+	return Catalog.Format(msgs.locale, "keysIntro", nil)
+}
+
+// KeysIssue says "Issue key"
+// in the language the app shows.
+func KeysIssue() string { return In(i18n.Locale()).KeysIssue() }
+
+// KeysIssue says "Issue key"
+// in the language of msgs.
+func (msgs Messages) KeysIssue() string {
+	return Catalog.Format(msgs.locale, "keysIssue", nil)
+}
+
+// KeysEmpty says "No API key yet."
+// in the language the app shows.
+func KeysEmpty() string { return In(i18n.Locale()).KeysEmpty() }
+
+// KeysEmpty says "No API key yet."
+// in the language of msgs.
+func (msgs Messages) KeysEmpty() string {
+	return Catalog.Format(msgs.locale, "keysEmpty", nil)
+}
+
+// KeysName says "Name"
+// in the language the app shows.
+func KeysName() string { return In(i18n.Locale()).KeysName() }
+
+// KeysName says "Name"
+// in the language of msgs.
+func (msgs Messages) KeysName() string {
+	return Catalog.Format(msgs.locale, "keysName", nil)
+}
+
+// KeysColName says "Device/name"
+// in the language the app shows.
+func KeysColName() string { return In(i18n.Locale()).KeysColName() }
+
+// KeysColName says "Device/name"
+// in the language of msgs.
+func (msgs Messages) KeysColName() string {
+	return Catalog.Format(msgs.locale, "keysColName", nil)
+}
+
+// KeysColPrefix says "Key"
+// in the language the app shows.
+func KeysColPrefix() string { return In(i18n.Locale()).KeysColPrefix() }
+
+// KeysColPrefix says "Key"
+// in the language of msgs.
+func (msgs Messages) KeysColPrefix() string {
+	return Catalog.Format(msgs.locale, "keysColPrefix", nil)
+}
+
+// KeysColModels says "Models"
+// in the language the app shows.
+func KeysColModels() string { return In(i18n.Locale()).KeysColModels() }
+
+// KeysColModels says "Models"
+// in the language of msgs.
+func (msgs Messages) KeysColModels() string {
+	return Catalog.Format(msgs.locale, "keysColModels", nil)
+}
+
+// KeysColLastUsed says "Last used"
+// in the language the app shows.
+func KeysColLastUsed() string { return In(i18n.Locale()).KeysColLastUsed() }
+
+// KeysColLastUsed says "Last used"
+// in the language of msgs.
+func (msgs Messages) KeysColLastUsed() string {
+	return Catalog.Format(msgs.locale, "keysColLastUsed", nil)
+}
+
+// KeysOwnerRemoved says "(removed device)"
+// in the language the app shows.
+func KeysOwnerRemoved() string { return In(i18n.Locale()).KeysOwnerRemoved() }
+
+// KeysOwnerRemoved says "(removed device)"
+// in the language of msgs.
+func (msgs Messages) KeysOwnerRemoved() string {
+	return Catalog.Format(msgs.locale, "keysOwnerRemoved", nil)
+}
+
+// KeysAllModels says "all"
+// in the language the app shows.
+func KeysAllModels() string { return In(i18n.Locale()).KeysAllModels() }
+
+// KeysAllModels says "all"
+// in the language of msgs.
+func (msgs Messages) KeysAllModels() string {
+	return Catalog.Format(msgs.locale, "keysAllModels", nil)
+}
+
+// KeysNeverUsed says "not yet"
+// in the language the app shows.
+func KeysNeverUsed() string { return In(i18n.Locale()).KeysNeverUsed() }
+
+// KeysNeverUsed says "not yet"
+// in the language of msgs.
+func (msgs Messages) KeysNeverUsed() string {
+	return Catalog.Format(msgs.locale, "keysNeverUsed", nil)
+}
+
+// KeysRevoke says "Revoke"
+// in the language the app shows.
+func KeysRevoke() string { return In(i18n.Locale()).KeysRevoke() }
+
+// KeysRevoke says "Revoke"
+// in the language of msgs.
+func (msgs Messages) KeysRevoke() string {
+	return Catalog.Format(msgs.locale, "keysRevoke", nil)
+}
+
+// KeysRevokeTitle says "Revoke {name}?"
+// in the language the app shows.
+func KeysRevokeTitle(name string) string { return In(i18n.Locale()).KeysRevokeTitle(name) }
+
+// KeysRevokeTitle says "Revoke {name}?"
+// in the language of msgs.
+func (msgs Messages) KeysRevokeTitle(name string) string {
+	return Catalog.Format(msgs.locale, "keysRevokeTitle", map[string]any{"name": name})
+}
+
+// KeysRevokeMessage says "Clients using it stop working at once."
+// in the language the app shows.
+func KeysRevokeMessage() string { return In(i18n.Locale()).KeysRevokeMessage() }
+
+// KeysRevokeMessage says "Clients using it stop working at once."
+// in the language of msgs.
+func (msgs Messages) KeysRevokeMessage() string {
+	return Catalog.Format(msgs.locale, "keysRevokeMessage", nil)
+}
+
+// DevicesIntro says "Each device that manages the instance has its own admin header."
+// in the language the app shows.
+func DevicesIntro() string { return In(i18n.Locale()).DevicesIntro() }
+
+// DevicesIntro says "Each device that manages the instance has its own admin header."
+// in the language of msgs.
+func (msgs Messages) DevicesIntro() string {
+	return Catalog.Format(msgs.locale, "devicesIntro", nil)
+}
+
+// DevicesAdd says "Add device"
+// in the language the app shows.
+func DevicesAdd() string { return In(i18n.Locale()).DevicesAdd() }
+
+// DevicesAdd says "Add device"
+// in the language of msgs.
+func (msgs Messages) DevicesAdd() string {
+	return Catalog.Format(msgs.locale, "devicesAdd", nil)
+}
+
+// DevicesName says "Device name"
+// in the language the app shows.
+func DevicesName() string { return In(i18n.Locale()).DevicesName() }
+
+// DevicesName says "Device name"
+// in the language of msgs.
+func (msgs Messages) DevicesName() string {
+	return Catalog.Format(msgs.locale, "devicesName", nil)
+}
+
+// DevicesColName says "Device"
+// in the language the app shows.
+func DevicesColName() string { return In(i18n.Locale()).DevicesColName() }
+
+// DevicesColName says "Device"
+// in the language of msgs.
+func (msgs Messages) DevicesColName() string {
+	return Catalog.Format(msgs.locale, "devicesColName", nil)
+}
+
+// DevicesColHeader says "Header"
+// in the language the app shows.
+func DevicesColHeader() string { return In(i18n.Locale()).DevicesColHeader() }
+
+// DevicesColHeader says "Header"
+// in the language of msgs.
+func (msgs Messages) DevicesColHeader() string {
+	return Catalog.Format(msgs.locale, "devicesColHeader", nil)
+}
+
+// DevicesColCreated says "Created"
+// in the language the app shows.
+func DevicesColCreated() string { return In(i18n.Locale()).DevicesColCreated() }
+
+// DevicesColCreated says "Created"
+// in the language of msgs.
+func (msgs Messages) DevicesColCreated() string {
+	return Catalog.Format(msgs.locale, "devicesColCreated", nil)
+}
+
+// DevicesThisDevice says "this device"
+// in the language the app shows.
+func DevicesThisDevice() string { return In(i18n.Locale()).DevicesThisDevice() }
+
+// DevicesThisDevice says "this device"
+// in the language of msgs.
+func (msgs Messages) DevicesThisDevice() string {
+	return Catalog.Format(msgs.locale, "devicesThisDevice", nil)
+}
+
+// DevicesFromFlag says "from --admin-header"
+// in the language the app shows.
+func DevicesFromFlag() string { return In(i18n.Locale()).DevicesFromFlag() }
+
+// DevicesFromFlag says "from --admin-header"
+// in the language of msgs.
+func (msgs Messages) DevicesFromFlag() string {
+	return Catalog.Format(msgs.locale, "devicesFromFlag", nil)
+}
+
+// DevicesRotate says "Rotate"
+// in the language the app shows.
+func DevicesRotate() string { return In(i18n.Locale()).DevicesRotate() }
+
+// DevicesRotate says "Rotate"
+// in the language of msgs.
+func (msgs Messages) DevicesRotate() string {
+	return Catalog.Format(msgs.locale, "devicesRotate", nil)
+}
+
+// DevicesRemove says "Remove"
+// in the language the app shows.
+func DevicesRemove() string { return In(i18n.Locale()).DevicesRemove() }
+
+// DevicesRemove says "Remove"
+// in the language of msgs.
+func (msgs Messages) DevicesRemove() string {
+	return Catalog.Format(msgs.locale, "devicesRemove", nil)
+}
+
+// DevicesUseHeader says "Send this header with every admin request from the new device ({header})."
+// in the language the app shows.
+func DevicesUseHeader(header string) string { return In(i18n.Locale()).DevicesUseHeader(header) }
+
+// DevicesUseHeader says "Send this header with every admin request from the new device ({header})."
+// in the language of msgs.
+func (msgs Messages) DevicesUseHeader(header string) string {
+	return Catalog.Format(msgs.locale, "devicesUseHeader", map[string]any{"header": header})
+}
+
+// DevicesRotateTitle says "Rotate the admin header of {name}?"
+// in the language the app shows.
+func DevicesRotateTitle(name string) string { return In(i18n.Locale()).DevicesRotateTitle(name) }
+
+// DevicesRotateTitle says "Rotate the admin header of {name}?"
+// in the language of msgs.
+func (msgs Messages) DevicesRotateTitle(name string) string {
+	return Catalog.Format(msgs.locale, "devicesRotateTitle", map[string]any{"name": name})
+}
+
+// DevicesRotateMessage says "The old value stops working at once; the keys this device issued stay its own."
+// in the language the app shows.
+func DevicesRotateMessage() string { return In(i18n.Locale()).DevicesRotateMessage() }
+
+// DevicesRotateMessage says "The old value stops working at once; the keys this device issued stay its own."
+// in the language of msgs.
+func (msgs Messages) DevicesRotateMessage() string {
+	return Catalog.Format(msgs.locale, "devicesRotateMessage", nil)
+}
+
+// DevicesRemoveTitle says "Remove {name}?"
+// in the language the app shows.
+func DevicesRemoveTitle(name string) string { return In(i18n.Locale()).DevicesRemoveTitle(name) }
+
+// DevicesRemoveTitle says "Remove {name}?"
+// in the language of msgs.
+func (msgs Messages) DevicesRemoveTitle(name string) string {
+	return Catalog.Format(msgs.locale, "devicesRemoveTitle", map[string]any{"name": name})
+}
+
+// DevicesRemoveMessage says "The device loses access to the instance."
+// in the language the app shows.
+func DevicesRemoveMessage() string { return In(i18n.Locale()).DevicesRemoveMessage() }
+
+// DevicesRemoveMessage says "The device loses access to the instance."
+// in the language of msgs.
+func (msgs Messages) DevicesRemoveMessage() string {
+	return Catalog.Format(msgs.locale, "devicesRemoveMessage", nil)
+}
+
+// DevicesRevokeKeys says "Also revoke every API key this device issued"
+// in the language the app shows.
+func DevicesRevokeKeys() string { return In(i18n.Locale()).DevicesRevokeKeys() }
+
+// DevicesRevokeKeys says "Also revoke every API key this device issued"
+// in the language of msgs.
+func (msgs Messages) DevicesRevokeKeys() string {
+	return Catalog.Format(msgs.locale, "devicesRevokeKeys", nil)
+}
+
+// DevicesRemoved says "Removed {name}; revoked {keys} keys."
+// in the language the app shows.
+func DevicesRemoved(name string, keys int) string {
+	return In(i18n.Locale()).DevicesRemoved(name, keys)
+}
+
+// DevicesRemoved says "Removed {name}; revoked {keys} keys."
+// in the language of msgs.
+func (msgs Messages) DevicesRemoved(name string, keys int) string {
+	return Catalog.Format(msgs.locale, "devicesRemoved", map[string]any{"name": name, "keys": keys})
+}
+
+// SettingsInstance says "Instance"
+// in the language the app shows.
+func SettingsInstance() string { return In(i18n.Locale()).SettingsInstance() }
+
+// SettingsInstance says "Instance"
+// in the language of msgs.
+func (msgs Messages) SettingsInstance() string {
+	return Catalog.Format(msgs.locale, "settingsInstance", nil)
+}
+
+// SettingsFirstByteTimeout says "Wait for the first output at most (e.g. 55s, 2m; 0 for no limit)"
+// in the language the app shows.
+func SettingsFirstByteTimeout() string { return In(i18n.Locale()).SettingsFirstByteTimeout() }
+
+// SettingsFirstByteTimeout says "Wait for the first output at most (e.g. 55s, 2m; 0 for no limit)"
+// in the language of msgs.
+func (msgs Messages) SettingsFirstByteTimeout() string {
+	return Catalog.Format(msgs.locale, "settingsFirstByteTimeout", nil)
+}
+
+// SettingsRetention says "Keep usage records for months (0: forever)"
+// in the language the app shows.
+func SettingsRetention() string { return In(i18n.Locale()).SettingsRetention() }
+
+// SettingsRetention says "Keep usage records for months (0: forever)"
+// in the language of msgs.
+func (msgs Messages) SettingsRetention() string {
+	return Catalog.Format(msgs.locale, "settingsRetention", nil)
+}
+
+// SettingsDesktop says "Desktop app"
+// in the language the app shows.
+func SettingsDesktop() string { return In(i18n.Locale()).SettingsDesktop() }
+
+// SettingsDesktop says "Desktop app"
+// in the language of msgs.
+func (msgs Messages) SettingsDesktop() string {
+	return Catalog.Format(msgs.locale, "settingsDesktop", nil)
+}
+
+// SettingsOpenAtLogin says "Open the desktop app at login (the local daemon starts at login on its own)"
+// in the language the app shows.
+func SettingsOpenAtLogin() string { return In(i18n.Locale()).SettingsOpenAtLogin() }
+
+// SettingsOpenAtLogin says "Open the desktop app at login (the local daemon starts at login on its own)"
+// in the language of msgs.
+func (msgs Messages) SettingsOpenAtLogin() string {
+	return Catalog.Format(msgs.locale, "settingsOpenAtLogin", nil)
+}
+
+// SettingsPrereleases says "Receive pre-release versions"
+// in the language the app shows.
+func SettingsPrereleases() string { return In(i18n.Locale()).SettingsPrereleases() }
+
+// SettingsPrereleases says "Receive pre-release versions"
+// in the language of msgs.
+func (msgs Messages) SettingsPrereleases() string {
+	return Catalog.Format(msgs.locale, "settingsPrereleases", nil)
+}
+
+// SettingsPrereleasesNote says "Pre-releases are for trying what comes next; updates otherwise only bring released versions."
+// in the language the app shows.
+func SettingsPrereleasesNote() string { return In(i18n.Locale()).SettingsPrereleasesNote() }
+
+// SettingsPrereleasesNote says "Pre-releases are for trying what comes next; updates otherwise only bring released versions."
+// in the language of msgs.
+func (msgs Messages) SettingsPrereleasesNote() string {
+	return Catalog.Format(msgs.locale, "settingsPrereleasesNote", nil)
+}
+
+// SettingsLocal says "Local daemon"
+// in the language the app shows.
+func SettingsLocal() string { return In(i18n.Locale()).SettingsLocal() }
+
+// SettingsLocal says "Local daemon"
+// in the language of msgs.
+func (msgs Messages) SettingsLocal() string {
+	return Catalog.Format(msgs.locale, "settingsLocal", nil)
+}
+
+// AboutDaemon says "Local daemon {version} · admin API {api} · build {build}"
+// in the language the app shows.
+func AboutDaemon(version string, api string, build string) string {
+	return In(i18n.Locale()).AboutDaemon(version, api, build)
+}
+
+// AboutDaemon says "Local daemon {version} · admin API {api} · build {build}"
+// in the language of msgs.
+func (msgs Messages) AboutDaemon(version string, api string, build string) string {
+	return Catalog.Format(msgs.locale, "aboutDaemon", map[string]any{"version": version, "api": api, "build": build})
+}
+
+// AboutPlugin says "Plugin {module} {version}"
+// in the language the app shows.
+func AboutPlugin(module string, version string) string {
+	return In(i18n.Locale()).AboutPlugin(module, version)
+}
+
+// AboutPlugin says "Plugin {module} {version}"
+// in the language of msgs.
+func (msgs Messages) AboutPlugin(module string, version string) string {
+	return Catalog.Format(msgs.locale, "aboutPlugin", map[string]any{"module": module, "version": version})
+}
+
+// LocalUnsupported says "The local daemon cannot be installed here: {reason}"
+// in the language the app shows.
+func LocalUnsupported(reason string) string { return In(i18n.Locale()).LocalUnsupported(reason) }
+
+// LocalUnsupported says "The local daemon cannot be installed here: {reason}"
+// in the language of msgs.
+func (msgs Messages) LocalUnsupported(reason string) string {
+	return Catalog.Format(msgs.locale, "localUnsupported", map[string]any{"reason": reason})
+}
+
+// LocalNotInstalled says "Not installed."
+// in the language the app shows.
+func LocalNotInstalled() string { return In(i18n.Locale()).LocalNotInstalled() }
+
+// LocalNotInstalled says "Not installed."
+// in the language of msgs.
+func (msgs Messages) LocalNotInstalled() string {
+	return Catalog.Format(msgs.locale, "localNotInstalled", nil)
+}
+
+// LocalRunning says "Running"
+// in the language the app shows.
+func LocalRunning() string { return In(i18n.Locale()).LocalRunning() }
+
+// LocalRunning says "Running"
+// in the language of msgs.
+func (msgs Messages) LocalRunning() string {
+	return Catalog.Format(msgs.locale, "localRunning", nil)
+}
+
+// LocalStopped says "Not running"
+// in the language the app shows.
+func LocalStopped() string { return In(i18n.Locale()).LocalStopped() }
+
+// LocalStopped says "Not running"
+// in the language of msgs.
+func (msgs Messages) LocalStopped() string {
+	return Catalog.Format(msgs.locale, "localStopped", nil)
+}
+
+// LocalAddresses says "inference {listen} · admin {admin}"
+// in the language the app shows.
+func LocalAddresses(listen string, admin string) string {
+	return In(i18n.Locale()).LocalAddresses(listen, admin)
+}
+
+// LocalAddresses says "inference {listen} · admin {admin}"
+// in the language of msgs.
+func (msgs Messages) LocalAddresses(listen string, admin string) string {
+	return Catalog.Format(msgs.locale, "localAddresses", map[string]any{"listen": listen, "admin": admin})
+}
+
+// LocalStart says "Start"
+// in the language the app shows.
+func LocalStart() string { return In(i18n.Locale()).LocalStart() }
+
+// LocalStart says "Start"
+// in the language of msgs.
+func (msgs Messages) LocalStart() string {
+	return Catalog.Format(msgs.locale, "localStart", nil)
+}
+
+// LocalStarted says "Started."
+// in the language the app shows.
+func LocalStarted() string { return In(i18n.Locale()).LocalStarted() }
+
+// LocalStarted says "Started."
+// in the language of msgs.
+func (msgs Messages) LocalStarted() string {
+	return Catalog.Format(msgs.locale, "localStarted", nil)
+}
+
+// LocalRestart says "Restart"
+// in the language the app shows.
+func LocalRestart() string { return In(i18n.Locale()).LocalRestart() }
+
+// LocalRestart says "Restart"
+// in the language of msgs.
+func (msgs Messages) LocalRestart() string {
+	return Catalog.Format(msgs.locale, "localRestart", nil)
+}
+
+// LocalRestarted says "Restarted."
+// in the language the app shows.
+func LocalRestarted() string { return In(i18n.Locale()).LocalRestarted() }
+
+// LocalRestarted says "Restarted."
+// in the language of msgs.
+func (msgs Messages) LocalRestarted() string {
+	return Catalog.Format(msgs.locale, "localRestarted", nil)
+}
+
+// LocalUpgrade says "Upgrade"
+// in the language the app shows.
+func LocalUpgrade() string { return In(i18n.Locale()).LocalUpgrade() }
+
+// LocalUpgrade says "Upgrade"
+// in the language of msgs.
+func (msgs Messages) LocalUpgrade() string {
+	return Catalog.Format(msgs.locale, "localUpgrade", nil)
+}
+
+// LocalUpgraded says "Upgraded."
+// in the language the app shows.
+func LocalUpgraded() string { return In(i18n.Locale()).LocalUpgraded() }
+
+// LocalUpgraded says "Upgraded."
+// in the language of msgs.
+func (msgs Messages) LocalUpgraded() string {
+	return Catalog.Format(msgs.locale, "localUpgraded", nil)
+}
+
+// LocalUpdateAvailable says "This app carries a newer local daemon."
+// in the language the app shows.
+func LocalUpdateAvailable() string { return In(i18n.Locale()).LocalUpdateAvailable() }
+
+// LocalUpdateAvailable says "This app carries a newer local daemon."
+// in the language of msgs.
+func (msgs Messages) LocalUpdateAvailable() string {
+	return Catalog.Format(msgs.locale, "localUpdateAvailable", nil)
+}
+
+// LocalCustomBuild says "A custom build (with plugins) runs here: the desktop app does not replace it. Rebuild it with birdie-build to upgrade."
+// in the language the app shows.
+func LocalCustomBuild() string { return In(i18n.Locale()).LocalCustomBuild() }
+
+// LocalCustomBuild says "A custom build (with plugins) runs here: the desktop app does not replace it. Rebuild it with birdie-build to upgrade."
+// in the language of msgs.
+func (msgs Messages) LocalCustomBuild() string {
+	return Catalog.Format(msgs.locale, "localCustomBuild", nil)
+}
+
+// LocalProxy says "Outbound proxy (HTTPS_PROXY)"
+// in the language the app shows.
+func LocalProxy() string { return In(i18n.Locale()).LocalProxy() }
+
+// LocalProxy says "Outbound proxy (HTTPS_PROXY)"
+// in the language of msgs.
+func (msgs Messages) LocalProxy() string {
+	return Catalog.Format(msgs.locale, "localProxy", nil)
+}
+
+// LocalProxyNote says "Services do not see your shell's proxy variables; set it here. Saving restarts the local daemon."
+// in the language the app shows.
+func LocalProxyNote() string { return In(i18n.Locale()).LocalProxyNote() }
+
+// LocalProxyNote says "Services do not see your shell's proxy variables; set it here. Saving restarts the local daemon."
+// in the language of msgs.
+func (msgs Messages) LocalProxyNote() string {
+	return Catalog.Format(msgs.locale, "localProxyNote", nil)
+}
+
+// LocalSaveProxy says "Save proxy"
+// in the language the app shows.
+func LocalSaveProxy() string { return In(i18n.Locale()).LocalSaveProxy() }
+
+// LocalSaveProxy says "Save proxy"
+// in the language of msgs.
+func (msgs Messages) LocalSaveProxy() string {
+	return Catalog.Format(msgs.locale, "localSaveProxy", nil)
+}
+
+// LocalViewLog says "View log"
+// in the language the app shows.
+func LocalViewLog() string { return In(i18n.Locale()).LocalViewLog() }
+
+// LocalViewLog says "View log"
+// in the language of msgs.
+func (msgs Messages) LocalViewLog() string {
+	return Catalog.Format(msgs.locale, "localViewLog", nil)
+}
+
+// LocalLog says "Log: {path}"
+// in the language the app shows.
+func LocalLog(path string) string { return In(i18n.Locale()).LocalLog(path) }
+
+// LocalLog says "Log: {path}"
+// in the language of msgs.
+func (msgs Messages) LocalLog(path string) string {
+	return Catalog.Format(msgs.locale, "localLog", map[string]any{"path": path})
+}
+
+// LocalUninstall says "Uninstall…"
+// in the language the app shows.
+func LocalUninstall() string { return In(i18n.Locale()).LocalUninstall() }
+
+// LocalUninstall says "Uninstall…"
+// in the language of msgs.
+func (msgs Messages) LocalUninstall() string {
+	return Catalog.Format(msgs.locale, "localUninstall", nil)
+}
+
+// LocalUninstallTitle says "Uninstall the local daemon?"
+// in the language the app shows.
+func LocalUninstallTitle() string { return In(i18n.Locale()).LocalUninstallTitle() }
+
+// LocalUninstallTitle says "Uninstall the local daemon?"
+// in the language of msgs.
+func (msgs Messages) LocalUninstallTitle() string {
+	return Catalog.Format(msgs.locale, "localUninstallTitle", nil)
+}
+
+// LocalUninstallMessage says "Every agent connected to it is disconnected and restored first, and their keys are revoked. Then the service and its …"
+// in the language the app shows.
+func LocalUninstallMessage() string { return In(i18n.Locale()).LocalUninstallMessage() }
+
+// LocalUninstallMessage says "Every agent connected to it is disconnected and restored first, and their keys are revoked. Then the service and its …"
+// in the language of msgs.
+func (msgs Messages) LocalUninstallMessage() string {
+	return Catalog.Format(msgs.locale, "localUninstallMessage", nil)
+}
+
+// LocalKeepData says "Keep its data (providers, keys, usage) in {dir}"
+// in the language the app shows.
+func LocalKeepData(dir string) string { return In(i18n.Locale()).LocalKeepData(dir) }
+
+// LocalKeepData says "Keep its data (providers, keys, usage) in {dir}"
+// in the language of msgs.
+func (msgs Messages) LocalKeepData(dir string) string {
+	return Catalog.Format(msgs.locale, "localKeepData", map[string]any{"dir": dir})
+}
+
+// LocalUninstalled says "Uninstalled. You can now remove the app itself."
+// in the language the app shows.
+func LocalUninstalled() string { return In(i18n.Locale()).LocalUninstalled() }
+
+// LocalUninstalled says "Uninstalled. You can now remove the app itself."
+// in the language of msgs.
+func (msgs Messages) LocalUninstalled() string {
+	return Catalog.Format(msgs.locale, "localUninstalled", nil)
+}
+
+// LocalLogoutNote says "On Linux the local daemon stops when you log out and starts again at the next login."
+// in the language the app shows.
+func LocalLogoutNote() string { return In(i18n.Locale()).LocalLogoutNote() }
+
+// LocalLogoutNote says "On Linux the local daemon stops when you log out and starts again at the next login."
+// in the language of msgs.
+func (msgs Messages) LocalLogoutNote() string {
+	return Catalog.Format(msgs.locale, "localLogoutNote", nil)
+}
+
+// KeychainFallback says "The system keychain is unavailable: the admin header is stored in a file only you can read."
+// in the language the app shows.
+func KeychainFallback() string { return In(i18n.Locale()).KeychainFallback() }
+
+// KeychainFallback says "The system keychain is unavailable: the admin header is stored in a file only you can read."
+// in the language of msgs.
+func (msgs Messages) KeychainFallback() string {
+	return Catalog.Format(msgs.locale, "keychainFallback", nil)
+}
+
+// ErrorAccountMismatch says "You signed in to a different account than this one."
+// in the language the app shows.
+//
+// The explanation of the admin API error code account_mismatch.
+func ErrorAccountMismatch() string { return In(i18n.Locale()).ErrorAccountMismatch() }
+
+// ErrorAccountMismatch says "You signed in to a different account than this one."
+// in the language of msgs.
+//
+// The explanation of the admin API error code account_mismatch.
+func (msgs Messages) ErrorAccountMismatch() string {
+	return Catalog.Format(msgs.locale, "error_account_mismatch", nil)
+}
+
+// ErrorAuthExpired says "The sign-in expired; start it again."
+// in the language the app shows.
+//
+// The explanation of the admin API error code auth_expired.
+func ErrorAuthExpired() string { return In(i18n.Locale()).ErrorAuthExpired() }
+
+// ErrorAuthExpired says "The sign-in expired; start it again."
+// in the language of msgs.
+//
+// The explanation of the admin API error code auth_expired.
+func (msgs Messages) ErrorAuthExpired() string {
+	return Catalog.Format(msgs.locale, "error_auth_expired", nil)
+}
+
+// ErrorBadRequest says "The request was malformed."
+// in the language the app shows.
+//
+// The explanation of the admin API error code bad_request.
+func ErrorBadRequest() string { return In(i18n.Locale()).ErrorBadRequest() }
+
+// ErrorBadRequest says "The request was malformed."
+// in the language of msgs.
+//
+// The explanation of the admin API error code bad_request.
+func (msgs Messages) ErrorBadRequest() string {
+	return Catalog.Format(msgs.locale, "error_bad_request", nil)
+}
+
+// ErrorBusy says "Every key of the provider is busy; try again shortly."
+// in the language the app shows.
+//
+// The explanation of the admin API error code busy.
+func ErrorBusy() string { return In(i18n.Locale()).ErrorBusy() }
+
+// ErrorBusy says "Every key of the provider is busy; try again shortly."
+// in the language of msgs.
+//
+// The explanation of the admin API error code busy.
+func (msgs Messages) ErrorBusy() string {
+	return Catalog.Format(msgs.locale, "error_busy", nil)
+}
+
+// ErrorConfirmMismatch says "The plugin to confirm is not the one running."
+// in the language the app shows.
+//
+// The explanation of the admin API error code confirm_mismatch.
+func ErrorConfirmMismatch() string { return In(i18n.Locale()).ErrorConfirmMismatch() }
+
+// ErrorConfirmMismatch says "The plugin to confirm is not the one running."
+// in the language of msgs.
+//
+// The explanation of the admin API error code confirm_mismatch.
+func (msgs Messages) ErrorConfirmMismatch() string {
+	return Catalog.Format(msgs.locale, "error_confirm_mismatch", nil)
+}
+
+// ErrorDeviceUnavailable says "This sign-in method is not available now."
+// in the language the app shows.
+//
+// The explanation of the admin API error code device_unavailable.
+func ErrorDeviceUnavailable() string { return In(i18n.Locale()).ErrorDeviceUnavailable() }
+
+// ErrorDeviceUnavailable says "This sign-in method is not available now."
+// in the language of msgs.
+//
+// The explanation of the admin API error code device_unavailable.
+func (msgs Messages) ErrorDeviceUnavailable() string {
+	return Catalog.Format(msgs.locale, "error_device_unavailable", nil)
+}
+
+// ErrorEnvGroup says "This admin header comes from --admin-header and cannot be changed here."
+// in the language the app shows.
+//
+// The explanation of the admin API error code env_group.
+func ErrorEnvGroup() string { return In(i18n.Locale()).ErrorEnvGroup() }
+
+// ErrorEnvGroup says "This admin header comes from --admin-header and cannot be changed here."
+// in the language of msgs.
+//
+// The explanation of the admin API error code env_group.
+func (msgs Messages) ErrorEnvGroup() string {
+	return Catalog.Format(msgs.locale, "error_env_group", nil)
+}
+
+// ErrorIdConflict says "That ID is taken or reserved; pick another."
+// in the language the app shows.
+//
+// The explanation of the admin API error code id_conflict.
+func ErrorIdConflict() string { return In(i18n.Locale()).ErrorIdConflict() }
+
+// ErrorIdConflict says "That ID is taken or reserved; pick another."
+// in the language of msgs.
+//
+// The explanation of the admin API error code id_conflict.
+func (msgs Messages) ErrorIdConflict() string {
+	return Catalog.Format(msgs.locale, "error_id_conflict", nil)
+}
+
+// ErrorInternal says "The daemon hit an internal error; see its log."
+// in the language the app shows.
+//
+// The explanation of the admin API error code internal.
+func ErrorInternal() string { return In(i18n.Locale()).ErrorInternal() }
+
+// ErrorInternal says "The daemon hit an internal error; see its log."
+// in the language of msgs.
+//
+// The explanation of the admin API error code internal.
+func (msgs Messages) ErrorInternal() string {
+	return Catalog.Format(msgs.locale, "error_internal", nil)
+}
+
+// ErrorInUse says "It is still in use and cannot be deleted."
+// in the language the app shows.
+//
+// The explanation of the admin API error code in_use.
+func ErrorInUse() string { return In(i18n.Locale()).ErrorInUse() }
+
+// ErrorInUse says "It is still in use and cannot be deleted."
+// in the language of msgs.
+//
+// The explanation of the admin API error code in_use.
+func (msgs Messages) ErrorInUse() string {
+	return Catalog.Format(msgs.locale, "error_in_use", nil)
+}
+
+// ErrorInvalidArgument says "A value is not valid."
+// in the language the app shows.
+//
+// The explanation of the admin API error code invalid_argument.
+func ErrorInvalidArgument() string { return In(i18n.Locale()).ErrorInvalidArgument() }
+
+// ErrorInvalidArgument says "A value is not valid."
+// in the language of msgs.
+//
+// The explanation of the admin API error code invalid_argument.
+func (msgs Messages) ErrorInvalidArgument() string {
+	return Catalog.Format(msgs.locale, "error_invalid_argument", nil)
+}
+
+// ErrorInvalidInput says "The input is not valid."
+// in the language the app shows.
+//
+// The explanation of the admin API error code invalid_input.
+func ErrorInvalidInput() string { return In(i18n.Locale()).ErrorInvalidInput() }
+
+// ErrorInvalidInput says "The input is not valid."
+// in the language of msgs.
+//
+// The explanation of the admin API error code invalid_input.
+func (msgs Messages) ErrorInvalidInput() string {
+	return Catalog.Format(msgs.locale, "error_invalid_input", nil)
+}
+
+// ErrorMethodNotAllowed says "This operation is not supported."
+// in the language the app shows.
+//
+// The explanation of the admin API error code method_not_allowed.
+func ErrorMethodNotAllowed() string { return In(i18n.Locale()).ErrorMethodNotAllowed() }
+
+// ErrorMethodNotAllowed says "This operation is not supported."
+// in the language of msgs.
+//
+// The explanation of the admin API error code method_not_allowed.
+func (msgs Messages) ErrorMethodNotAllowed() string {
+	return Catalog.Format(msgs.locale, "error_method_not_allowed", nil)
+}
+
+// ErrorNameExists says "That name is taken; pick another."
+// in the language the app shows.
+//
+// The explanation of the admin API error code name_exists.
+func ErrorNameExists() string { return In(i18n.Locale()).ErrorNameExists() }
+
+// ErrorNameExists says "That name is taken; pick another."
+// in the language of msgs.
+//
+// The explanation of the admin API error code name_exists.
+func (msgs Messages) ErrorNameExists() string {
+	return Catalog.Format(msgs.locale, "error_name_exists", nil)
+}
+
+// ErrorNotFound says "It no longer exists; it may have been deleted from another device."
+// in the language the app shows.
+//
+// The explanation of the admin API error code not_found.
+func ErrorNotFound() string { return In(i18n.Locale()).ErrorNotFound() }
+
+// ErrorNotFound says "It no longer exists; it may have been deleted from another device."
+// in the language of msgs.
+//
+// The explanation of the admin API error code not_found.
+func (msgs Messages) ErrorNotFound() string {
+	return Catalog.Format(msgs.locale, "error_not_found", nil)
+}
+
+// ErrorPluginDisabled says "The plugin is disabled."
+// in the language the app shows.
+//
+// The explanation of the admin API error code plugin_disabled.
+func ErrorPluginDisabled() string { return In(i18n.Locale()).ErrorPluginDisabled() }
+
+// ErrorPluginDisabled says "The plugin is disabled."
+// in the language of msgs.
+//
+// The explanation of the admin API error code plugin_disabled.
+func (msgs Messages) ErrorPluginDisabled() string {
+	return Catalog.Format(msgs.locale, "error_plugin_disabled", nil)
+}
+
+// ErrorPluginError says "The plugin failed."
+// in the language the app shows.
+//
+// The explanation of the admin API error code plugin_error.
+func ErrorPluginError() string { return In(i18n.Locale()).ErrorPluginError() }
+
+// ErrorPluginError says "The plugin failed."
+// in the language of msgs.
+//
+// The explanation of the admin API error code plugin_error.
+func (msgs Messages) ErrorPluginError() string {
+	return Catalog.Format(msgs.locale, "error_plugin_error", nil)
+}
+
+// ErrorPluginIdConflict says "A provider already uses the plugin's ID."
+// in the language the app shows.
+//
+// The explanation of the admin API error code plugin_id_conflict.
+func ErrorPluginIdConflict() string { return In(i18n.Locale()).ErrorPluginIdConflict() }
+
+// ErrorPluginIdConflict says "A provider already uses the plugin's ID."
+// in the language of msgs.
+//
+// The explanation of the admin API error code plugin_id_conflict.
+func (msgs Messages) ErrorPluginIdConflict() string {
+	return Catalog.Format(msgs.locale, "error_plugin_id_conflict", nil)
+}
+
+// ErrorPluginUnconfirmed says "The plugin has not been confirmed yet."
+// in the language the app shows.
+//
+// The explanation of the admin API error code plugin_unconfirmed.
+func ErrorPluginUnconfirmed() string { return In(i18n.Locale()).ErrorPluginUnconfirmed() }
+
+// ErrorPluginUnconfirmed says "The plugin has not been confirmed yet."
+// in the language of msgs.
+//
+// The explanation of the admin API error code plugin_unconfirmed.
+func (msgs Messages) ErrorPluginUnconfirmed() string {
+	return Catalog.Format(msgs.locale, "error_plugin_unconfirmed", nil)
+}
+
+// ErrorProtocolMismatch says "The daemon speaks another protocol version; upgrade it."
+// in the language the app shows.
+//
+// The explanation of the admin API error code protocol_mismatch.
+func ErrorProtocolMismatch() string { return In(i18n.Locale()).ErrorProtocolMismatch() }
+
+// ErrorProtocolMismatch says "The daemon speaks another protocol version; upgrade it."
+// in the language of msgs.
+//
+// The explanation of the admin API error code protocol_mismatch.
+func (msgs Messages) ErrorProtocolMismatch() string {
+	return Catalog.Format(msgs.locale, "error_protocol_mismatch", nil)
+}
+
+// ErrorRevisionConflict says "Another device changed it meanwhile; it has been reloaded."
+// in the language the app shows.
+//
+// The explanation of the admin API error code revision_conflict.
+func ErrorRevisionConflict() string { return In(i18n.Locale()).ErrorRevisionConflict() }
+
+// ErrorRevisionConflict says "Another device changed it meanwhile; it has been reloaded."
+// in the language of msgs.
+//
+// The explanation of the admin API error code revision_conflict.
+func (msgs Messages) ErrorRevisionConflict() string {
+	return Catalog.Format(msgs.locale, "error_revision_conflict", nil)
+}
+
+// ErrorSelfRemoval says "You cannot remove the admin header this device uses."
+// in the language the app shows.
+//
+// The explanation of the admin API error code self_removal.
+func ErrorSelfRemoval() string { return In(i18n.Locale()).ErrorSelfRemoval() }
+
+// ErrorSelfRemoval says "You cannot remove the admin header this device uses."
+// in the language of msgs.
+//
+// The explanation of the admin API error code self_removal.
+func (msgs Messages) ErrorSelfRemoval() string {
+	return Catalog.Format(msgs.locale, "error_self_removal", nil)
+}
+
+// ErrorStateMismatch says "The sign-in did not match; start it again."
+// in the language the app shows.
+//
+// The explanation of the admin API error code state_mismatch.
+func ErrorStateMismatch() string { return In(i18n.Locale()).ErrorStateMismatch() }
+
+// ErrorStateMismatch says "The sign-in did not match; start it again."
+// in the language of msgs.
+//
+// The explanation of the admin API error code state_mismatch.
+func (msgs Messages) ErrorStateMismatch() string {
+	return Catalog.Format(msgs.locale, "error_state_mismatch", nil)
+}
+
+// ErrorUnauthorized says "This device is not authorized for the instance."
+// in the language the app shows.
+//
+// The explanation of the admin API error code unauthorized.
+func ErrorUnauthorized() string { return In(i18n.Locale()).ErrorUnauthorized() }
+
+// ErrorUnauthorized says "This device is not authorized for the instance."
+// in the language of msgs.
+//
+// The explanation of the admin API error code unauthorized.
+func (msgs Messages) ErrorUnauthorized() string {
+	return Catalog.Format(msgs.locale, "error_unauthorized", nil)
+}
+
+// ErrorUpstreamError says "The upstream vendor answered with an error."
+// in the language the app shows.
+//
+// The explanation of the admin API error code upstream_error.
+func ErrorUpstreamError() string { return In(i18n.Locale()).ErrorUpstreamError() }
+
+// ErrorUpstreamError says "The upstream vendor answered with an error."
+// in the language of msgs.
+//
+// The explanation of the admin API error code upstream_error.
+func (msgs Messages) ErrorUpstreamError() string {
+	return Catalog.Format(msgs.locale, "error_upstream_error", nil)
+}
+
+// ErrorUsageIndexing says "Usage is still being indexed after a restart; try again in a moment."
+// in the language the app shows.
+//
+// The explanation of the admin API error code usage_indexing.
+func ErrorUsageIndexing() string { return In(i18n.Locale()).ErrorUsageIndexing() }
+
+// ErrorUsageIndexing says "Usage is still being indexed after a restart; try again in a moment."
+// in the language of msgs.
+//
+// The explanation of the admin API error code usage_indexing.
+func (msgs Messages) ErrorUsageIndexing() string {
+	return Catalog.Format(msgs.locale, "error_usage_indexing", nil)
+}
+
+// ActionOn says "{action} {target}"
+// in the language the app shows.
+//
+// The accessible name of a button repeated on every row: the action and
+// what it acts on.
+func ActionOn(action string, target string) string { return In(i18n.Locale()).ActionOn(action, target) }
+
+// ActionOn says "{action} {target}"
+// in the language of msgs.
+//
+// The accessible name of a button repeated on every row: the action and
+// what it acts on.
+func (msgs Messages) ActionOn(action string, target string) string {
+	return Catalog.Format(msgs.locale, "actionOn", map[string]any{"action": action, "target": target})
+}
+
+// GroupsIntro says "Groups route a request across their members in order, by rotation or by what answered best. Agents ask for group/<id>."
+// in the language the app shows.
+func GroupsIntro() string { return In(i18n.Locale()).GroupsIntro() }
+
+// GroupsIntro says "Groups route a request across their members in order, by rotation or by what answered best. Agents ask for group/<id>."
+// in the language of msgs.
+func (msgs Messages) GroupsIntro() string {
+	return Catalog.Format(msgs.locale, "groupsIntro", nil)
+}
+
+// GroupsNew says "New group"
+// in the language the app shows.
+func GroupsNew() string { return In(i18n.Locale()).GroupsNew() }
+
+// GroupsNew says "New group"
+// in the language of msgs.
+func (msgs Messages) GroupsNew() string {
+	return Catalog.Format(msgs.locale, "groupsNew", nil)
+}
+
+// GroupsEmpty says "No routing group yet."
+// in the language the app shows.
+func GroupsEmpty() string { return In(i18n.Locale()).GroupsEmpty() }
+
+// GroupsEmpty says "No routing group yet."
+// in the language of msgs.
+func (msgs Messages) GroupsEmpty() string {
+	return Catalog.Format(msgs.locale, "groupsEmpty", nil)
+}
+
+// GroupsID says "ID (agents ask for group/<id>)"
+// in the language the app shows.
+func GroupsID() string { return In(i18n.Locale()).GroupsID() }
+
+// GroupsID says "ID (agents ask for group/<id>)"
+// in the language of msgs.
+func (msgs Messages) GroupsID() string {
+	return Catalog.Format(msgs.locale, "groupsID", nil)
+}
+
+// GroupsMissing says "unavailable now, skipped"
+// in the language the app shows.
+func GroupsMissing() string { return In(i18n.Locale()).GroupsMissing() }
+
+// GroupsMissing says "unavailable now, skipped"
+// in the language of msgs.
+func (msgs Messages) GroupsMissing() string {
+	return Catalog.Format(msgs.locale, "groupsMissing", nil)
+}
+
+// GroupsAutoReadOnly says "Found automatically: two or more providers serve this model. It cannot be edited."
+// in the language the app shows.
+func GroupsAutoReadOnly() string { return In(i18n.Locale()).GroupsAutoReadOnly() }
+
+// GroupsAutoReadOnly says "Found automatically: two or more providers serve this model. It cannot be edited."
+// in the language of msgs.
+func (msgs Messages) GroupsAutoReadOnly() string {
+	return Catalog.Format(msgs.locale, "groupsAutoReadOnly", nil)
+}
+
+// GroupsRouting says "Routing"
+// in the language the app shows.
+func GroupsRouting() string { return In(i18n.Locale()).GroupsRouting() }
+
+// GroupsRouting says "Routing"
+// in the language of msgs.
+func (msgs Messages) GroupsRouting() string {
+	return Catalog.Format(msgs.locale, "groupsRouting", nil)
+}
+
+// GroupsRoutingOrder says "In order"
+// in the language the app shows.
+func GroupsRoutingOrder() string { return In(i18n.Locale()).GroupsRoutingOrder() }
+
+// GroupsRoutingOrder says "In order"
+// in the language of msgs.
+func (msgs Messages) GroupsRoutingOrder() string {
+	return Catalog.Format(msgs.locale, "groupsRoutingOrder", nil)
+}
+
+// GroupsRoutingRotate says "Rotate"
+// in the language the app shows.
+func GroupsRoutingRotate() string { return In(i18n.Locale()).GroupsRoutingRotate() }
+
+// GroupsRoutingRotate says "Rotate"
+// in the language of msgs.
+func (msgs Messages) GroupsRoutingRotate() string {
+	return Catalog.Format(msgs.locale, "groupsRoutingRotate", nil)
+}
+
+// GroupsRoutingSmart says "Smart"
+// in the language the app shows.
+func GroupsRoutingSmart() string { return In(i18n.Locale()).GroupsRoutingSmart() }
+
+// GroupsRoutingSmart says "Smart"
+// in the language of msgs.
+func (msgs Messages) GroupsRoutingSmart() string {
+	return Catalog.Format(msgs.locale, "groupsRoutingSmart", nil)
+}
+
+// GroupsMembersHint says "Members, first tried first. Drag to reorder."
+// in the language the app shows.
+func GroupsMembersHint() string { return In(i18n.Locale()).GroupsMembersHint() }
+
+// GroupsMembersHint says "Members, first tried first. Drag to reorder."
+// in the language of msgs.
+func (msgs Messages) GroupsMembersHint() string {
+	return Catalog.Format(msgs.locale, "groupsMembersHint", nil)
+}
+
+// GroupsMoveUp says "Move {member} up"
+// in the language the app shows.
+func GroupsMoveUp(member string) string { return In(i18n.Locale()).GroupsMoveUp(member) }
+
+// GroupsMoveUp says "Move {member} up"
+// in the language of msgs.
+func (msgs Messages) GroupsMoveUp(member string) string {
+	return Catalog.Format(msgs.locale, "groupsMoveUp", map[string]any{"member": member})
+}
+
+// GroupsMoveDown says "Move {member} down"
+// in the language the app shows.
+func GroupsMoveDown(member string) string { return In(i18n.Locale()).GroupsMoveDown(member) }
+
+// GroupsMoveDown says "Move {member} down"
+// in the language of msgs.
+func (msgs Messages) GroupsMoveDown(member string) string {
+	return Catalog.Format(msgs.locale, "groupsMoveDown", map[string]any{"member": member})
+}
+
+// GroupsAddMember says "Add a member"
+// in the language the app shows.
+func GroupsAddMember() string { return In(i18n.Locale()).GroupsAddMember() }
+
+// GroupsAddMember says "Add a member"
+// in the language of msgs.
+func (msgs Messages) GroupsAddMember() string {
+	return Catalog.Format(msgs.locale, "groupsAddMember", nil)
+}
+
+// GroupsAdd says "Add"
+// in the language the app shows.
+func GroupsAdd() string { return In(i18n.Locale()).GroupsAdd() }
+
+// GroupsAdd says "Add"
+// in the language of msgs.
+func (msgs Messages) GroupsAdd() string {
+	return Catalog.Format(msgs.locale, "groupsAdd", nil)
+}
+
+// GroupsReset says "Discard changes"
+// in the language the app shows.
+func GroupsReset() string { return In(i18n.Locale()).GroupsReset() }
+
+// GroupsReset says "Discard changes"
+// in the language of msgs.
+func (msgs Messages) GroupsReset() string {
+	return Catalog.Format(msgs.locale, "groupsReset", nil)
+}
+
+// GroupsDeleteTitle says "Delete {group}?"
+// in the language the app shows.
+func GroupsDeleteTitle(group string) string { return In(i18n.Locale()).GroupsDeleteTitle(group) }
+
+// GroupsDeleteTitle says "Delete {group}?"
+// in the language of msgs.
+func (msgs Messages) GroupsDeleteTitle(group string) string {
+	return Catalog.Format(msgs.locale, "groupsDeleteTitle", map[string]any{"group": group})
+}
+
+// GroupsDeleteMessage says "Agents that ask for it get an error. A group other groups contain cannot be deleted."
+// in the language the app shows.
+func GroupsDeleteMessage() string { return In(i18n.Locale()).GroupsDeleteMessage() }
+
+// GroupsDeleteMessage says "Agents that ask for it get an error. A group other groups contain cannot be deleted."
+// in the language of msgs.
+func (msgs Messages) GroupsDeleteMessage() string {
+	return Catalog.Format(msgs.locale, "groupsDeleteMessage", nil)
+}
+
+// RoutesConcurrency says "{inFlight} requests in flight, {queued} queued"
+// in the language the app shows.
+func RoutesConcurrency(inFlight int, queued int) string {
+	return In(i18n.Locale()).RoutesConcurrency(inFlight, queued)
+}
+
+// RoutesConcurrency says "{inFlight} requests in flight, {queued} queued"
+// in the language of msgs.
+func (msgs Messages) RoutesConcurrency(inFlight int, queued int) string {
+	return Catalog.Format(msgs.locale, "routesConcurrency", map[string]any{"inFlight": inFlight, "queued": queued})
+}
+
+// RoutesRests says "Keys resting"
+// in the language the app shows.
+func RoutesRests() string { return In(i18n.Locale()).RoutesRests() }
+
+// RoutesRests says "Keys resting"
+// in the language of msgs.
+func (msgs Messages) RoutesRests() string {
+	return Catalog.Format(msgs.locale, "routesRests", nil)
+}
+
+// RoutesRestUntil says "{why}, until {until}"
+// in the language the app shows.
+func RoutesRestUntil(why string, until string) string {
+	return In(i18n.Locale()).RoutesRestUntil(why, until)
+}
+
+// RoutesRestUntil says "{why}, until {until}"
+// in the language of msgs.
+func (msgs Messages) RoutesRestUntil(why string, until string) string {
+	return Catalog.Format(msgs.locale, "routesRestUntil", map[string]any{"why": why, "until": until})
+}
+
+// RoutesClearRest says "Clear"
+// in the language the app shows.
+func RoutesClearRest() string { return In(i18n.Locale()).RoutesClearRest() }
+
+// RoutesClearRest says "Clear"
+// in the language of msgs.
+func (msgs Messages) RoutesClearRest() string {
+	return Catalog.Format(msgs.locale, "routesClearRest", nil)
+}
+
+// RoutesEmpty says "No request yet. Requests show up here as they come in."
+// in the language the app shows.
+func RoutesEmpty() string { return In(i18n.Locale()).RoutesEmpty() }
+
+// RoutesEmpty says "No request yet. Requests show up here as they come in."
+// in the language of msgs.
+func (msgs Messages) RoutesEmpty() string {
+	return Catalog.Format(msgs.locale, "routesEmpty", nil)
+}
+
+// RoutesColTime says "Time"
+// in the language the app shows.
+func RoutesColTime() string { return In(i18n.Locale()).RoutesColTime() }
+
+// RoutesColTime says "Time"
+// in the language of msgs.
+func (msgs Messages) RoutesColTime() string {
+	return Catalog.Format(msgs.locale, "routesColTime", nil)
+}
+
+// RoutesColModel says "Model"
+// in the language the app shows.
+func RoutesColModel() string { return In(i18n.Locale()).RoutesColModel() }
+
+// RoutesColModel says "Model"
+// in the language of msgs.
+func (msgs Messages) RoutesColModel() string {
+	return Catalog.Format(msgs.locale, "routesColModel", nil)
+}
+
+// RoutesColServed says "Answered by"
+// in the language the app shows.
+func RoutesColServed() string { return In(i18n.Locale()).RoutesColServed() }
+
+// RoutesColServed says "Answered by"
+// in the language of msgs.
+func (msgs Messages) RoutesColServed() string {
+	return Catalog.Format(msgs.locale, "routesColServed", nil)
+}
+
+// RoutesColStatus says "Status"
+// in the language the app shows.
+func RoutesColStatus() string { return In(i18n.Locale()).RoutesColStatus() }
+
+// RoutesColStatus says "Status"
+// in the language of msgs.
+func (msgs Messages) RoutesColStatus() string {
+	return Catalog.Format(msgs.locale, "routesColStatus", nil)
+}
+
+// RoutesColLatency says "Latency"
+// in the language the app shows.
+func RoutesColLatency() string { return In(i18n.Locale()).RoutesColLatency() }
+
+// RoutesColLatency says "Latency"
+// in the language of msgs.
+func (msgs Messages) RoutesColLatency() string {
+	return Catalog.Format(msgs.locale, "routesColLatency", nil)
+}
+
+// RoutesDetail says "Details"
+// in the language the app shows.
+func RoutesDetail() string { return In(i18n.Locale()).RoutesDetail() }
+
+// RoutesDetail says "Details"
+// in the language of msgs.
+func (msgs Messages) RoutesDetail() string {
+	return Catalog.Format(msgs.locale, "routesDetail", nil)
+}
+
+// RoutesTraceTitle says "Route of {model}"
+// in the language the app shows.
+func RoutesTraceTitle(model string) string { return In(i18n.Locale()).RoutesTraceTitle(model) }
+
+// RoutesTraceTitle says "Route of {model}"
+// in the language of msgs.
+func (msgs Messages) RoutesTraceTitle(model string) string {
+	return Catalog.Format(msgs.locale, "routesTraceTitle", map[string]any{"model": model})
+}
+
+// RoutesTraceMeta says "{protocol} · {model} · {routing} · key {key}"
+// in the language the app shows.
+func RoutesTraceMeta(protocol string, model string, routing string, key string) string {
+	return In(i18n.Locale()).RoutesTraceMeta(protocol, model, routing, key)
+}
+
+// RoutesTraceMeta says "{protocol} · {model} · {routing} · key {key}"
+// in the language of msgs.
+func (msgs Messages) RoutesTraceMeta(protocol string, model string, routing string, key string) string {
+	return Catalog.Format(msgs.locale, "routesTraceMeta", map[string]any{"protocol": protocol, "model": model, "routing": routing, "key": key})
+}
+
+// RoutesColCandidate says "Candidate"
+// in the language the app shows.
+func RoutesColCandidate() string { return In(i18n.Locale()).RoutesColCandidate() }
+
+// RoutesColCandidate says "Candidate"
+// in the language of msgs.
+func (msgs Messages) RoutesColCandidate() string {
+	return Catalog.Format(msgs.locale, "routesColCandidate", nil)
+}
+
+// RoutesColWhy says "Why"
+// in the language the app shows.
+func RoutesColWhy() string { return In(i18n.Locale()).RoutesColWhy() }
+
+// RoutesColWhy says "Why"
+// in the language of msgs.
+func (msgs Messages) RoutesColWhy() string {
+	return Catalog.Format(msgs.locale, "routesColWhy", nil)
+}
+
+// RoutesResting says "resting"
+// in the language the app shows.
+func RoutesResting() string { return In(i18n.Locale()).RoutesResting() }
+
+// RoutesResting says "resting"
+// in the language of msgs.
+func (msgs Messages) RoutesResting() string {
+	return Catalog.Format(msgs.locale, "routesResting", nil)
+}
+
+// UsageRange says "Range"
+// in the language the app shows.
+func UsageRange() string { return In(i18n.Locale()).UsageRange() }
+
+// UsageRange says "Range"
+// in the language of msgs.
+func (msgs Messages) UsageRange() string {
+	return Catalog.Format(msgs.locale, "usageRange", nil)
+}
+
+// UsageLast7 says "Last 7 days"
+// in the language the app shows.
+func UsageLast7() string { return In(i18n.Locale()).UsageLast7() }
+
+// UsageLast7 says "Last 7 days"
+// in the language of msgs.
+func (msgs Messages) UsageLast7() string {
+	return Catalog.Format(msgs.locale, "usageLast7", nil)
+}
+
+// UsageLast30 says "Last 30 days"
+// in the language the app shows.
+func UsageLast30() string { return In(i18n.Locale()).UsageLast30() }
+
+// UsageLast30 says "Last 30 days"
+// in the language of msgs.
+func (msgs Messages) UsageLast30() string {
+	return Catalog.Format(msgs.locale, "usageLast30", nil)
+}
+
+// UsageTotals says "{requests} requests · {in} in · {out} out · {cost}"
+// in the language the app shows.
+func UsageTotals(requests int, in string, out string, cost string) string {
+	return In(i18n.Locale()).UsageTotals(requests, in, out, cost)
+}
+
+// UsageTotals says "{requests} requests · {in} in · {out} out · {cost}"
+// in the language of msgs.
+func (msgs Messages) UsageTotals(requests int, in string, out string, cost string) string {
+	return Catalog.Format(msgs.locale, "usageTotals", map[string]any{"requests": requests, "in": in, "out": out, "cost": cost})
+}
+
+// UsageUnpriced says "{count} requests have no known price and are not counted in the cost."
+// in the language the app shows.
+func UsageUnpriced(count int) string { return In(i18n.Locale()).UsageUnpriced(count) }
+
+// UsageUnpriced says "{count} requests have no known price and are not counted in the cost."
+// in the language of msgs.
+func (msgs Messages) UsageUnpriced(count int) string {
+	return Catalog.Format(msgs.locale, "usageUnpriced", map[string]any{"count": count})
+}
+
+// UsageChart says "Tokens per day, by provider"
+// in the language the app shows.
+func UsageChart() string { return In(i18n.Locale()).UsageChart() }
+
+// UsageChart says "Tokens per day, by provider"
+// in the language of msgs.
+func (msgs Messages) UsageChart() string {
+	return Catalog.Format(msgs.locale, "usageChart", nil)
+}
+
+// UsageByModel says "By model"
+// in the language the app shows.
+func UsageByModel() string { return In(i18n.Locale()).UsageByModel() }
+
+// UsageByModel says "By model"
+// in the language of msgs.
+func (msgs Messages) UsageByModel() string {
+	return Catalog.Format(msgs.locale, "usageByModel", nil)
+}
+
+// UsageByProvider says "By provider"
+// in the language the app shows.
+func UsageByProvider() string { return In(i18n.Locale()).UsageByProvider() }
+
+// UsageByProvider says "By provider"
+// in the language of msgs.
+func (msgs Messages) UsageByProvider() string {
+	return Catalog.Format(msgs.locale, "usageByProvider", nil)
+}
+
+// UsageByKey says "By key"
+// in the language the app shows.
+func UsageByKey() string { return In(i18n.Locale()).UsageByKey() }
+
+// UsageByKey says "By key"
+// in the language of msgs.
+func (msgs Messages) UsageByKey() string {
+	return Catalog.Format(msgs.locale, "usageByKey", nil)
+}
+
+// UsageRecords says "Requests"
+// in the language the app shows.
+func UsageRecords() string { return In(i18n.Locale()).UsageRecords() }
+
+// UsageRecords says "Requests"
+// in the language of msgs.
+func (msgs Messages) UsageRecords() string {
+	return Catalog.Format(msgs.locale, "usageRecords", nil)
+}
+
+// UsageColTokens says "Tokens (in → out)"
+// in the language the app shows.
+func UsageColTokens() string { return In(i18n.Locale()).UsageColTokens() }
+
+// UsageColTokens says "Tokens (in → out)"
+// in the language of msgs.
+func (msgs Messages) UsageColTokens() string {
+	return Catalog.Format(msgs.locale, "usageColTokens", nil)
+}
+
+// UsageColCost says "Cost"
+// in the language the app shows.
+func UsageColCost() string { return In(i18n.Locale()).UsageColCost() }
+
+// UsageColCost says "Cost"
+// in the language of msgs.
+func (msgs Messages) UsageColCost() string {
+	return Catalog.Format(msgs.locale, "usageColCost", nil)
+}
+
+// UsageColRequests says "Requests"
+// in the language the app shows.
+func UsageColRequests() string { return In(i18n.Locale()).UsageColRequests() }
+
+// UsageColRequests says "Requests"
+// in the language of msgs.
+func (msgs Messages) UsageColRequests() string {
+	return Catalog.Format(msgs.locale, "usageColRequests", nil)
+}
+
+// UsageNoPrice says "no price"
+// in the language the app shows.
+func UsageNoPrice() string { return In(i18n.Locale()).UsageNoPrice() }
+
+// UsageNoPrice says "no price"
+// in the language of msgs.
+func (msgs Messages) UsageNoPrice() string {
+	return Catalog.Format(msgs.locale, "usageNoPrice", nil)
+}
+
+// UsageMore says "Load more"
+// in the language the app shows.
+func UsageMore() string { return In(i18n.Locale()).UsageMore() }
+
+// UsageMore says "Load more"
+// in the language of msgs.
+func (msgs Messages) UsageMore() string {
+	return Catalog.Format(msgs.locale, "usageMore", nil)
+}
+
+// GroupsFirstMember says "First member (add more after)"
+// in the language the app shows.
+func GroupsFirstMember() string { return In(i18n.Locale()).GroupsFirstMember() }
+
+// GroupsFirstMember says "First member (add more after)"
+// in the language of msgs.
+func (msgs Messages) GroupsFirstMember() string {
+	return Catalog.Format(msgs.locale, "groupsFirstMember", nil)
+}

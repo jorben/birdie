@@ -6,11 +6,14 @@
 package pages
 
 import (
-	"github.com/egoist/mygo/i18n"
+	"encoding/json"
+
 	"github.com/egoist/mygo/ui"
 
+	"github.com/jorben/birdie/internal/desktop/instances"
 	"github.com/jorben/birdie/internal/desktop/locales"
 	dui "github.com/jorben/birdie/internal/desktop/ui"
+	"github.com/jorben/birdie/pkg/api"
 )
 
 // Page 是侧边栏里的一页。
@@ -102,10 +105,74 @@ type Shell struct {
 	Version string
 	Dev     bool
 
+	// OpenAtLogin、Prereleases 是设置页里桌面端的开关（开机启动桌面端，默认关；接收预发布版本，§8）
+	OpenAtLogin, Prereleases bool
+
+	// Backend 是访问实例的入口；nil 时（只看外壳的测试）页面只显示占位
+	Backend Backend
+	// Local 是本地 Daemon 的操作；nil 时设置页不显示那一节
+	Local LocalDaemon
+
 	// 回调在用户改了对应的东西之后调用（主线程上），Shell 自己的字段已经更新。可以为 nil。
-	OnPage     func(Page)
-	OnTheme    func(Theme)
-	OnLanguage func(tag string)
+	OnPage        func(Page)
+	OnTheme       func(Theme)
+	OnLanguage    func(tag string)
+	OnOpenAtLogin func(bool)
+	OnPrereleases func(bool)
+
+	providers     providersPage
+	models        modelsPage
+	keys          keysPage
+	devices       devicesPage
+	groups        groupsPage
+	routes        routesPage
+	usage         usagePage
+	settingsState settingsPage
+}
+
+// OnEvent 处理实例推来的事件（主线程上）：config.changed 让对应页面的数据过期，resync 让全部过期
+// （§4.1）。
+func (s *Shell) OnEvent(ev api.Event) {
+	switch ev.Type {
+	case api.EventRoute:
+		if t, ok := decode[api.RouteTrace](ev); ok {
+			s.routes.onRoute(t)
+		}
+	case api.EventUsage:
+		if r, ok := decode[api.UsageRecord](ev); ok {
+			s.usage.onUsage(r)
+		}
+	case api.EventResync:
+		s.groups.invalidate()
+		s.routes.invalidate()
+		s.usage.invalidate()
+		s.providers.invalidate()
+		s.models.invalidate()
+		s.keys.invalidate()
+		s.devices.invalidate()
+		s.settingsState.invalidate()
+	case api.EventConfigChanged:
+		var cc api.ConfigChanged
+		_ = json.Unmarshal(ev.Data, &cc)
+		switch cc.Resource {
+		case "providers":
+			s.providers.invalidate()
+			s.models.invalidate()
+			s.groups.invalidate()
+		case "keys":
+			s.keys.invalidate()
+		case "admin-headers":
+			s.devices.invalidate()
+			s.keys.invalidate()
+		case "settings":
+			s.settingsState.invalidate()
+		case "groups", "catalog":
+			s.models.invalidate()
+			s.groups.invalidate()
+		default:
+			s.OnEvent(api.Event{Type: api.EventResync})
+		}
+	}
 }
 
 // Left 是侧边栏。
@@ -127,55 +194,58 @@ func (s *Shell) Left(c *ui.Context) {
 func (s *Shell) Content(c *ui.Context) {
 	m := locales.In(c.Locale())
 	dui.Page(c, s.Page.title(m), func() {
-		switch s.Page {
-		case Settings:
+		s.statusBanner(c, m)
+		b := s.Backend
+		switch {
+		case s.Page == Settings:
 			s.settings(c, m)
+		case b == nil:
+			dui.Muted(c, m.PageComingSoon())
+		case s.Page == Providers:
+			s.providers.view(c, m, b)
+		case s.Page == Models:
+			s.models.view(c, m, b)
+		case s.Page == Keys:
+			s.keys.view(c, m, b)
+		case s.Page == Devices:
+			s.devices.view(c, m, b)
+		case s.Page == Groups:
+			s.groups.view(c, m, b)
+		case s.Page == Routes:
+			s.routes.view(c, m, b)
+		case s.Page == Usage:
+			s.usage.view(c, m, b)
 		default:
-			// 其余页面在 W5、W6、W9 实现
 			dui.Muted(c, m.PageComingSoon())
 		}
 	})
+}
+
+// statusBanner 是实例不在线时页面顶部的横幅（§6.3）：离线、未授权、需要升级。
+func (s *Shell) statusBanner(c *ui.Context, m locales.Messages) {
+	if s.Backend == nil {
+		return
+	}
+	st := s.Backend.State()
+	switch st.Status {
+	case instances.StatusOnline:
+	case instances.StatusConnecting:
+		dui.Banner(c, m.StatusConnecting(), dui.Neutral)
+	case instances.StatusUnauthorized:
+		dui.Banner(c, m.StatusUnauthorized(), dui.Bad)
+	case instances.StatusIncompatible:
+		have := ""
+		if st.Info != nil {
+			have = st.Info.APIVersion
+		}
+		dui.Banner(c, m.StatusIncompatible(have, api.Version), dui.Bad)
+	default:
+		dui.Banner(c, m.StatusOffline(), dui.Warn)
+	}
 }
 
 // Preview 在无窗口的测试里画出整个窗口的内容。
 func (s *Shell) Preview(c *ui.Context) {
 	dui.ApplyTheme(c)
 	dui.Preview(c, s.Left, s.Content)
-}
-
-// settings 是设置页。M2 的设置页还有实例设置和本地 Daemon（W5、W4），这里先是桌面端自己的部分。
-func (s *Shell) settings(c *ui.Context, m locales.Messages) {
-	dui.Section(c, m.SettingsAppearance(), func() {
-		theme := int(s.Theme)
-		if dui.Choice(c, m.SettingsTheme(), &theme, m.ThemeSystem(), m.ThemeLight(), m.ThemeDark()) {
-			s.Theme = Theme(theme)
-			if s.OnTheme != nil {
-				s.OnTheme(s.Theme)
-			}
-		}
-		// 语言用各自的语言写（“English”“简体中文”），不随界面语言变：看不懂当前语言的人也找得到
-		options := []string{m.LanguageSystem()}
-		chosen := 0
-		for i, tag := range s.Languages {
-			options = append(options, i18n.Autonym(tag))
-			if tag == s.Language {
-				chosen = i + 1
-			}
-		}
-		if dui.Choice(c, m.SettingsLanguage(), &chosen, options...) {
-			s.Language = ""
-			if chosen > 0 {
-				s.Language = s.Languages[chosen-1]
-			}
-			if s.OnLanguage != nil {
-				s.OnLanguage(s.Language)
-			}
-		}
-	})
-	dui.Section(c, m.SettingsAbout(), func() {
-		dui.Text(c, m.AboutVersion(s.Version))
-		if s.Dev {
-			dui.Muted(c, m.AboutDevBuild())
-		}
-	})
 }

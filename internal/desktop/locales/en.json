@@ -1,58 +1,721 @@
 {
   "@@locale": "en",
   "navSectionLocal": "This computer",
-  "@navSectionLocal": { "description": "Sidebar: the heading over the pages of the local instance." },
+  "@navSectionLocal": {
+    "description": "Sidebar: the heading over the pages of the local instance."
+  },
   "navAgents": "Agents",
-  "@navAgents": { "description": "Sidebar item: the coding agents on this computer and their connection to birdie." },
+  "@navAgents": {
+    "description": "Sidebar item: the coding agents on this computer and their connection to birdie."
+  },
   "navProviders": "Providers",
-  "@navProviders": { "description": "Sidebar item: upstream model providers." },
+  "@navProviders": {
+    "description": "Sidebar item: upstream model providers."
+  },
   "navModels": "Models",
-  "@navModels": { "description": "Sidebar item: every model the instance serves." },
+  "@navModels": {
+    "description": "Sidebar item: every model the instance serves."
+  },
   "navGroups": "Routing groups",
-  "@navGroups": { "description": "Sidebar item: groups of models that requests are routed across." },
+  "@navGroups": {
+    "description": "Sidebar item: groups of models that requests are routed across."
+  },
   "navRoutes": "Routes",
-  "@navRoutes": { "description": "Sidebar item: live traces of how each request was routed." },
+  "@navRoutes": {
+    "description": "Sidebar item: live traces of how each request was routed."
+  },
   "navUsage": "Usage",
-  "@navUsage": { "description": "Sidebar item: token usage and cost." },
+  "@navUsage": {
+    "description": "Sidebar item: token usage and cost."
+  },
   "navKeys": "API keys",
-  "@navKeys": { "description": "Sidebar item: the API keys clients use to call the instance." },
+  "@navKeys": {
+    "description": "Sidebar item: the API keys clients use to call the instance."
+  },
   "navDevices": "Devices",
-  "@navDevices": { "description": "Sidebar item: the admin headers of the devices that manage the instance." },
+  "@navDevices": {
+    "description": "Sidebar item: the admin headers of the devices that manage the instance."
+  },
   "navSettings": "Settings",
-  "@navSettings": { "description": "Sidebar item: instance, local Daemon and app settings." },
+  "@navSettings": {
+    "description": "Sidebar item: instance, local Daemon and app settings."
+  },
   "pageComingSoon": "This page is still being built.",
-  "@pageComingSoon": { "description": "The body of a page that a later version fills in." },
+  "@pageComingSoon": {
+    "description": "The body of a page that a later version fills in."
+  },
   "settingsAppearance": "Appearance",
-  "@settingsAppearance": { "description": "Settings: the heading of the theme and language section." },
+  "@settingsAppearance": {
+    "description": "Settings: the heading of the theme and language section."
+  },
   "settingsTheme": "Theme",
-  "@settingsTheme": { "description": "Settings: the label of the light, dark or system choice." },
+  "@settingsTheme": {
+    "description": "Settings: the label of the light, dark or system choice."
+  },
   "themeSystem": "Match system",
-  "@themeSystem": { "description": "Settings, theme: follow the system's light or dark appearance." },
+  "@themeSystem": {
+    "description": "Settings, theme: follow the system's light or dark appearance."
+  },
   "themeLight": "Light",
-  "@themeLight": { "description": "Settings, theme: always light." },
+  "@themeLight": {
+    "description": "Settings, theme: always light."
+  },
   "themeDark": "Dark",
-  "@themeDark": { "description": "Settings, theme: always dark." },
+  "@themeDark": {
+    "description": "Settings, theme: always dark."
+  },
   "settingsLanguage": "Language",
-  "@settingsLanguage": { "description": "Settings: the label of the language choice. The languages are named in themselves." },
+  "@settingsLanguage": {
+    "description": "Settings: the label of the language choice. The languages are named in themselves."
+  },
   "languageSystem": "Match system",
-  "@languageSystem": { "description": "Settings, language: follow the languages the system prefers." },
+  "@languageSystem": {
+    "description": "Settings, language: follow the languages the system prefers."
+  },
   "settingsAbout": "About",
-  "@settingsAbout": { "description": "Settings: the heading of the version section." },
+  "@settingsAbout": {
+    "description": "Settings: the heading of the version section."
+  },
   "aboutVersion": "Version {version}",
   "@aboutVersion": {
     "description": "Settings, about: the app's version.",
-    "placeholders": { "version": { "type": "String", "example": "0.2.0" } }
+    "placeholders": {
+      "version": {
+        "type": "String",
+        "example": "0.2.0"
+      }
+    }
   },
   "aboutDevBuild": "Development build: its data, single-instance lock and local Daemon are kept apart from the installed app's.",
-  "@aboutDevBuild": { "description": "Settings, about: shown in development builds only." },
+  "@aboutDevBuild": {
+    "description": "Settings, about: shown in development builds only."
+  },
   "trayOpen": "Open {app}",
   "@trayOpen": {
     "description": "Tray menu: bring the window back.",
-    "placeholders": { "app": { "type": "String", "example": "birdie" } }
+    "placeholders": {
+      "app": {
+        "type": "String",
+        "example": "birdie"
+      }
+    }
   },
   "trayQuit": "Quit {app}",
   "@trayQuit": {
     "description": "Tray menu: quit the app. The local Daemon keeps running.",
-    "placeholders": { "app": { "type": "String", "example": "birdie" } }
-  }
+    "placeholders": {
+      "app": {
+        "type": "String",
+        "example": "birdie"
+      }
+    }
+  },
+  "cancel": "Cancel",
+  "create": "Create",
+  "delete": "Delete",
+  "edit": "Edit",
+  "save": "Save",
+  "saved": "Saved.",
+  "done": "Done",
+  "copy": "Copy",
+  "copied": "Copied",
+  "loading": "Loading…",
+  "disabled": "Disabled",
+  "conflictReloaded": "Another device changed this while you were editing. It has been reloaded; make your change again.",
+  "secretOnce": "Copy it now: it will not be shown again once this window closes.",
+  "errorUnknown": "Error {code}: {detail}",
+  "@errorUnknown": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      },
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "errorOther": "Failed: {detail}",
+  "@errorOther": {
+    "placeholders": {
+      "detail": {
+        "type": "String"
+      }
+    }
+  },
+  "statusConnecting": "Connecting to the local daemon…",
+  "statusOffline": "The local daemon is offline. The pages show the last data they had; changes are unavailable until it is back.",
+  "statusUnauthorized": "This device is no longer authorized for the instance (its admin header was removed).",
+  "statusIncompatible": "The local daemon speaks admin API {have}, this app needs {want}: upgrade the local daemon in Settings.",
+  "@statusIncompatible": {
+    "placeholders": {
+      "have": {
+        "type": "String"
+      },
+      "want": {
+        "type": "String"
+      }
+    }
+  },
+  "providersIntro": "Upstream vendors whose models the instance serves.",
+  "providersNew": "Add provider",
+  "providersEmpty": "No provider yet. Add one to start serving models.",
+  "providersTest": "Test",
+  "providersRefreshModels": "Refresh models",
+  "providersSummary": "{protocols} · {keys} keys · {models} models",
+  "@providersSummary": {
+    "placeholders": {
+      "protocols": {
+        "type": "String"
+      },
+      "keys": {
+        "type": "int"
+      },
+      "models": {
+        "type": "int"
+      }
+    }
+  },
+  "providersKey": "Key {name}: ••••{last4}",
+  "@providersKey": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "last4": {
+        "type": "String"
+      }
+    }
+  },
+  "providersKeyUndecryptable": "cannot be decrypted, enter it again",
+  "providersModelsError": "Fetching the model list failed: {error}",
+  "@providersModelsError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "providersTestOK": "{key}: OK ({ms} ms)",
+  "@providersTestOK": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "ms": {
+        "type": "int"
+      }
+    }
+  },
+  "providersTestFailed": "{key}: failed ({error})",
+  "@providersTestFailed": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "providersPreset": "Preset",
+  "providersRegion": "Region or plan",
+  "providersID": "ID (how models are named: <id>/<model>)",
+  "providersProtocol": "Protocol",
+  "providersBaseURL": "Base URL",
+  "providersAPIKey": "API key",
+  "providersKeysAt": "Get a key at {url}",
+  "@providersKeysAt": {
+    "placeholders": {
+      "url": {
+        "type": "String"
+      }
+    }
+  },
+  "providersCreated": "Added {id} with {models} models.",
+  "@providersCreated": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      },
+      "models": {
+        "type": "int"
+      }
+    }
+  },
+  "providersDeleted": "Deleted {id}.",
+  "@providersDeleted": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "providersDeleteTitle": "Delete {id}?",
+  "@providersDeleteTitle": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "providersDeleteMessage": "Its models disappear from every agent that uses them. A provider routing groups still use cannot be deleted; the error names those groups.",
+  "providersEditTitle": "Edit {id}",
+  "@providersEditTitle": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "providersName": "Name",
+  "providersReplaceKey": "Replace the key (now ••••{last4})",
+  "@providersReplaceKey": {
+    "placeholders": {
+      "last4": {
+        "type": "String"
+      }
+    }
+  },
+  "providersKeepKey": "leave empty to keep it",
+  "providersProxy": "Proxy for this provider (empty: the environment's, \"direct\": none)",
+  "modelsCatalog": "Model catalog: {source}, {count} models, updated {when}",
+  "@modelsCatalog": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      },
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "modelsCatalogError": "Updating the catalog failed: {error}",
+  "@modelsCatalogError": {
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
+  "modelsRefreshCatalog": "Update catalog",
+  "modelsEmpty": "No model yet: add a provider first.",
+  "modelsColID": "Model",
+  "modelsColKind": "Kind",
+  "modelsColContext": "Context",
+  "modelsColPrice": "Price (per M tokens)",
+  "modelsColEfforts": "Reasoning",
+  "keysIntro": "Keys clients use on the inference address. Keys agents use are issued when they are connected.",
+  "keysIssue": "Issue key",
+  "keysEmpty": "No API key yet.",
+  "keysName": "Name",
+  "keysColName": "Device/name",
+  "keysColPrefix": "Key",
+  "keysColModels": "Models",
+  "keysColLastUsed": "Last used",
+  "keysOwnerRemoved": "(removed device)",
+  "keysAllModels": "all",
+  "keysNeverUsed": "not yet",
+  "keysRevoke": "Revoke",
+  "keysRevokeTitle": "Revoke {name}?",
+  "@keysRevokeTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "keysRevokeMessage": "Clients using it stop working at once.",
+  "devicesIntro": "Each device that manages the instance has its own admin header.",
+  "devicesAdd": "Add device",
+  "devicesName": "Device name",
+  "devicesColName": "Device",
+  "devicesColHeader": "Header",
+  "devicesColCreated": "Created",
+  "devicesThisDevice": "this device",
+  "devicesFromFlag": "from --admin-header",
+  "devicesRotate": "Rotate",
+  "devicesRemove": "Remove",
+  "devicesUseHeader": "Send this header with every admin request from the new device ({header}).",
+  "@devicesUseHeader": {
+    "placeholders": {
+      "header": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesRotateTitle": "Rotate the admin header of {name}?",
+  "@devicesRotateTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesRotateMessage": "The old value stops working at once; the keys this device issued stay its own.",
+  "devicesRemoveTitle": "Remove {name}?",
+  "@devicesRemoveTitle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "devicesRemoveMessage": "The device loses access to the instance.",
+  "devicesRevokeKeys": "Also revoke every API key this device issued",
+  "devicesRemoved": "Removed {name}; revoked {keys} keys.",
+  "@devicesRemoved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "keys": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsInstance": "Instance",
+  "settingsFirstByteTimeout": "Wait for the first output at most (e.g. 55s, 2m; 0 for no limit)",
+  "settingsRetention": "Keep usage records for months (0: forever)",
+  "settingsDesktop": "Desktop app",
+  "settingsOpenAtLogin": "Open the desktop app at login (the local daemon starts at login on its own)",
+  "settingsPrereleases": "Receive pre-release versions",
+  "settingsPrereleasesNote": "Pre-releases are for trying what comes next; updates otherwise only bring released versions.",
+  "settingsLocal": "Local daemon",
+  "aboutDaemon": "Local daemon {version} · admin API {api} · build {build}",
+  "@aboutDaemon": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      },
+      "api": {
+        "type": "String"
+      },
+      "build": {
+        "type": "String"
+      }
+    }
+  },
+  "aboutPlugin": "Plugin {module} {version}",
+  "@aboutPlugin": {
+    "placeholders": {
+      "module": {
+        "type": "String"
+      },
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "localUnsupported": "The local daemon cannot be installed here: {reason}",
+  "@localUnsupported": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "localNotInstalled": "Not installed.",
+  "localRunning": "Running",
+  "localStopped": "Not running",
+  "localAddresses": "inference {listen} · admin {admin}",
+  "@localAddresses": {
+    "placeholders": {
+      "listen": {
+        "type": "String"
+      },
+      "admin": {
+        "type": "String"
+      }
+    }
+  },
+  "localStart": "Start",
+  "localStarted": "Started.",
+  "localRestart": "Restart",
+  "localRestarted": "Restarted.",
+  "localUpgrade": "Upgrade",
+  "localUpgraded": "Upgraded.",
+  "localUpdateAvailable": "This app carries a newer local daemon.",
+  "localCustomBuild": "A custom build (with plugins) runs here: the desktop app does not replace it. Rebuild it with birdie-build to upgrade.",
+  "localProxy": "Outbound proxy (HTTPS_PROXY)",
+  "localProxyNote": "Services do not see your shell's proxy variables; set it here. Saving restarts the local daemon.",
+  "localSaveProxy": "Save proxy",
+  "localViewLog": "View log",
+  "localLog": "Log: {path}",
+  "@localLog": {
+    "placeholders": {
+      "path": {
+        "type": "String"
+      }
+    }
+  },
+  "localUninstall": "Uninstall…",
+  "localUninstallTitle": "Uninstall the local daemon?",
+  "localUninstallMessage": "Every agent connected to it is disconnected and restored first, and their keys are revoked. Then the service and its program are removed.",
+  "localKeepData": "Keep its data (providers, keys, usage) in {dir}",
+  "@localKeepData": {
+    "placeholders": {
+      "dir": {
+        "type": "String"
+      }
+    }
+  },
+  "localUninstalled": "Uninstalled. You can now remove the app itself.",
+  "localLogoutNote": "On Linux the local daemon stops when you log out and starts again at the next login.",
+  "keychainFallback": "The system keychain is unavailable: the admin header is stored in a file only you can read.",
+  "error_account_mismatch": "You signed in to a different account than this one.",
+  "@error_account_mismatch": {
+    "description": "The explanation of the admin API error code account_mismatch."
+  },
+  "error_auth_expired": "The sign-in expired; start it again.",
+  "@error_auth_expired": {
+    "description": "The explanation of the admin API error code auth_expired."
+  },
+  "error_bad_request": "The request was malformed.",
+  "@error_bad_request": {
+    "description": "The explanation of the admin API error code bad_request."
+  },
+  "error_busy": "Every key of the provider is busy; try again shortly.",
+  "@error_busy": {
+    "description": "The explanation of the admin API error code busy."
+  },
+  "error_confirm_mismatch": "The plugin to confirm is not the one running.",
+  "@error_confirm_mismatch": {
+    "description": "The explanation of the admin API error code confirm_mismatch."
+  },
+  "error_device_unavailable": "This sign-in method is not available now.",
+  "@error_device_unavailable": {
+    "description": "The explanation of the admin API error code device_unavailable."
+  },
+  "error_env_group": "This admin header comes from --admin-header and cannot be changed here.",
+  "@error_env_group": {
+    "description": "The explanation of the admin API error code env_group."
+  },
+  "error_id_conflict": "That ID is taken or reserved; pick another.",
+  "@error_id_conflict": {
+    "description": "The explanation of the admin API error code id_conflict."
+  },
+  "error_internal": "The daemon hit an internal error; see its log.",
+  "@error_internal": {
+    "description": "The explanation of the admin API error code internal."
+  },
+  "error_in_use": "It is still in use and cannot be deleted.",
+  "@error_in_use": {
+    "description": "The explanation of the admin API error code in_use."
+  },
+  "error_invalid_argument": "A value is not valid.",
+  "@error_invalid_argument": {
+    "description": "The explanation of the admin API error code invalid_argument."
+  },
+  "error_invalid_input": "The input is not valid.",
+  "@error_invalid_input": {
+    "description": "The explanation of the admin API error code invalid_input."
+  },
+  "error_method_not_allowed": "This operation is not supported.",
+  "@error_method_not_allowed": {
+    "description": "The explanation of the admin API error code method_not_allowed."
+  },
+  "error_name_exists": "That name is taken; pick another.",
+  "@error_name_exists": {
+    "description": "The explanation of the admin API error code name_exists."
+  },
+  "error_not_found": "It no longer exists; it may have been deleted from another device.",
+  "@error_not_found": {
+    "description": "The explanation of the admin API error code not_found."
+  },
+  "error_plugin_disabled": "The plugin is disabled.",
+  "@error_plugin_disabled": {
+    "description": "The explanation of the admin API error code plugin_disabled."
+  },
+  "error_plugin_error": "The plugin failed.",
+  "@error_plugin_error": {
+    "description": "The explanation of the admin API error code plugin_error."
+  },
+  "error_plugin_id_conflict": "A provider already uses the plugin's ID.",
+  "@error_plugin_id_conflict": {
+    "description": "The explanation of the admin API error code plugin_id_conflict."
+  },
+  "error_plugin_unconfirmed": "The plugin has not been confirmed yet.",
+  "@error_plugin_unconfirmed": {
+    "description": "The explanation of the admin API error code plugin_unconfirmed."
+  },
+  "error_protocol_mismatch": "The daemon speaks another protocol version; upgrade it.",
+  "@error_protocol_mismatch": {
+    "description": "The explanation of the admin API error code protocol_mismatch."
+  },
+  "error_revision_conflict": "Another device changed it meanwhile; it has been reloaded.",
+  "@error_revision_conflict": {
+    "description": "The explanation of the admin API error code revision_conflict."
+  },
+  "error_self_removal": "You cannot remove the admin header this device uses.",
+  "@error_self_removal": {
+    "description": "The explanation of the admin API error code self_removal."
+  },
+  "error_state_mismatch": "The sign-in did not match; start it again.",
+  "@error_state_mismatch": {
+    "description": "The explanation of the admin API error code state_mismatch."
+  },
+  "error_unauthorized": "This device is not authorized for the instance.",
+  "@error_unauthorized": {
+    "description": "The explanation of the admin API error code unauthorized."
+  },
+  "error_upstream_error": "The upstream vendor answered with an error.",
+  "@error_upstream_error": {
+    "description": "The explanation of the admin API error code upstream_error."
+  },
+  "error_usage_indexing": "Usage is still being indexed after a restart; try again in a moment.",
+  "@error_usage_indexing": {
+    "description": "The explanation of the admin API error code usage_indexing."
+  },
+  "actionOn": "{action} {target}",
+  "@actionOn": {
+    "description": "The accessible name of a button repeated on every row: the action and what it acts on.",
+    "placeholders": {
+      "action": {
+        "type": "String"
+      },
+      "target": {
+        "type": "String"
+      }
+    }
+  },
+  "groupsIntro": "Groups route a request across their members in order, by rotation or by what answered best. Agents ask for group/<id>.",
+  "groupsNew": "New group",
+  "groupsEmpty": "No routing group yet.",
+  "groupsID": "ID (agents ask for group/<id>)",
+  "groupsMissing": "unavailable now, skipped",
+  "groupsAutoReadOnly": "Found automatically: two or more providers serve this model. It cannot be edited.",
+  "groupsRouting": "Routing",
+  "groupsRoutingOrder": "In order",
+  "groupsRoutingRotate": "Rotate",
+  "groupsRoutingSmart": "Smart",
+  "groupsMembersHint": "Members, first tried first. Drag to reorder.",
+  "groupsMoveUp": "Move {member} up",
+  "@groupsMoveUp": {
+    "placeholders": {
+      "member": {
+        "type": "String"
+      }
+    }
+  },
+  "groupsMoveDown": "Move {member} down",
+  "@groupsMoveDown": {
+    "placeholders": {
+      "member": {
+        "type": "String"
+      }
+    }
+  },
+  "groupsAddMember": "Add a member",
+  "groupsAdd": "Add",
+  "groupsReset": "Discard changes",
+  "groupsDeleteTitle": "Delete {group}?",
+  "@groupsDeleteTitle": {
+    "placeholders": {
+      "group": {
+        "type": "String"
+      }
+    }
+  },
+  "groupsDeleteMessage": "Agents that ask for it get an error. A group other groups contain cannot be deleted.",
+  "routesConcurrency": "{inFlight} requests in flight, {queued} queued",
+  "@routesConcurrency": {
+    "placeholders": {
+      "inFlight": {
+        "type": "int"
+      },
+      "queued": {
+        "type": "int"
+      }
+    }
+  },
+  "routesRests": "Keys resting",
+  "routesRestUntil": "{why}, until {until}",
+  "@routesRestUntil": {
+    "placeholders": {
+      "why": {
+        "type": "String"
+      },
+      "until": {
+        "type": "String"
+      }
+    }
+  },
+  "routesClearRest": "Clear",
+  "routesEmpty": "No request yet. Requests show up here as they come in.",
+  "routesColTime": "Time",
+  "routesColModel": "Model",
+  "routesColServed": "Answered by",
+  "routesColStatus": "Status",
+  "routesColLatency": "Latency",
+  "routesDetail": "Details",
+  "routesTraceTitle": "Route of {model}",
+  "@routesTraceTitle": {
+    "placeholders": {
+      "model": {
+        "type": "String"
+      }
+    }
+  },
+  "routesTraceMeta": "{protocol} · {model} · {routing} · key {key}",
+  "@routesTraceMeta": {
+    "placeholders": {
+      "protocol": {
+        "type": "String"
+      },
+      "model": {
+        "type": "String"
+      },
+      "routing": {
+        "type": "String"
+      },
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "routesColCandidate": "Candidate",
+  "routesColWhy": "Why",
+  "routesResting": "resting",
+  "usageRange": "Range",
+  "usageLast7": "Last 7 days",
+  "usageLast30": "Last 30 days",
+  "usageTotals": "{requests} requests · {in} in · {out} out · {cost}",
+  "@usageTotals": {
+    "placeholders": {
+      "requests": {
+        "type": "int"
+      },
+      "in": {
+        "type": "String"
+      },
+      "out": {
+        "type": "String"
+      },
+      "cost": {
+        "type": "String"
+      }
+    }
+  },
+  "usageUnpriced": "{count} requests have no known price and are not counted in the cost.",
+  "@usageUnpriced": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "usageChart": "Tokens per day, by provider",
+  "usageByModel": "By model",
+  "usageByProvider": "By provider",
+  "usageByKey": "By key",
+  "usageRecords": "Requests",
+  "usageColTokens": "Tokens (in → out)",
+  "usageColCost": "Cost",
+  "usageColRequests": "Requests",
+  "usageNoPrice": "no price",
+  "usageMore": "Load more",
+  "groupsFirstMember": "First member (add more after)"
 }
