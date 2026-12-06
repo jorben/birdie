@@ -1,6 +1,6 @@
 # W12：Codex 插件原型的核实笔记与接口问题清单
 
-> 日期：2026-12-06。原型在本机的独立仓库 `~/Documents/Codespace/birdie-plugin-codex`（module `github.com/jorben/birdie-plugin-codex`，私有，未推送），只依赖 `pkg/plugin` v0.1.0。账号是 05 号笔记里同一个 ChatGPT Plus 个人账号。验收用的数据目录在 `/tmp` 下，结束后已删除；屏幕和本文不出现任何 token、授权码或完整的邮箱。
+> 日期：2026-12-06。原型在本机的独立仓库 `~/Documents/Codespace/birdie-plugin-codex`（module `github.com/jorben/birdie-plugin-codex`，私有仓库 github.com/jorben/birdie-plugin-codex，不发布），只依赖 `pkg/plugin` v0.1.0。账号是 05 号笔记里同一个 ChatGPT Plus 个人账号。验收用的数据目录在 `/tmp` 下，结束后已删除；屏幕和本文不出现任何 token、授权码或完整的邮箱。
 
 ## 1. M1 完成标准第 3 条：已通过
 
