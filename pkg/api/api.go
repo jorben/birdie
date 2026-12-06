@@ -14,7 +14,8 @@ import (
 //
 //	0.1  M1
 //	0.2  GET /keys 的 lastUsedAt；控制 socket 的 POST /control/v1/stop
-const Version = "0.2"
+//	0.3  /usage/* 的 tz 也认 ±HH:MM 偏移
+const Version = "0.3"
 
 // Prefix 是管理 API 的路径前缀。
 const Prefix = "/api/v1"

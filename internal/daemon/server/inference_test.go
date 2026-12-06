@@ -124,6 +124,12 @@ func TestInferenceAndUsage(t *testing.T) {
 	if _, err := c.UsageSummary(ctx, client.UsageQuery{TZ: "Mars/Olympus"}); !client.IsCode(err, api.CodeInvalidArgument) {
 		t.Fatalf("bad tz: %v", err)
 	}
+	// 偏移也认（本机找不到 IANA 名字的客户端，如 Windows 的桌面端）：和同偏移的 IANA 时区结果一样
+	off, err := c.UsageSummary(ctx, client.UsageQuery{By: []string{"day"}, TZ: "+08:00"})
+	named, _ := c.UsageSummary(ctx, client.UsageQuery{By: []string{"day"}, TZ: "Asia/Shanghai"})
+	if err != nil || len(off.Rows) != len(named.Rows) || off.Rows[0].Day != named.Rows[0].Day || off.Total.Requests != named.Total.Requests {
+		t.Fatalf("offset tz: %+v vs %+v (%v)", off, named, err)
+	}
 	recs, err := c.UsageRecords(ctx, client.UsageQuery{Limit: 3})
 	if err != nil || len(recs.Records) != 3 || recs.NextCursor == "" {
 		t.Fatalf("%+v %v", recs, err)

@@ -27,14 +27,28 @@ func parseTime(s string, loc *time.Location, end bool) (time.Time, error) {
 	return d, nil
 }
 
+// parseTZ 读 tz：IANA 名字（Asia/Shanghai），或者偏移（+08:00、-05:30）。偏移给本机找不到 IANA 名字的
+// 客户端用（Windows 的时区名不是 IANA 的），也给没有时区数据库的系统用。
+func parseTZ(tz string) (*time.Location, error) {
+	if l, err := time.LoadLocation(tz); err == nil {
+		return l, nil
+	}
+	t, err := time.Parse("-07:00", tz)
+	if err != nil {
+		return nil, err
+	}
+	_, off := t.Zone()
+	return time.FixedZone(tz, off), nil
+}
+
 // usageRange 读 tz、from、to。from 默认是 30 天前，to 默认是现在。
 func usageRange(w http.ResponseWriter, r *http.Request, defaults bool) (from, to time.Time, loc *time.Location, ok bool) {
 	q := r.URL.Query()
 	loc = time.UTC
 	if tz := q.Get("tz"); tz != "" {
-		l, err := time.LoadLocation(tz)
+		l, err := parseTZ(tz)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, api.CodeInvalidArgument, "tz: unknown time zone "+tz)
+			writeError(w, http.StatusBadRequest, api.CodeInvalidArgument, "tz: unknown time zone "+tz+"; want an IANA name such as Asia/Shanghai or an offset such as +08:00")
 			return
 		}
 		loc = l
