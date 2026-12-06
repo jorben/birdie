@@ -9,5 +9,5 @@ gemini)    ep="{\"gemini\":\"$B/v1beta\"}";;
 chat)      ep="{\"chat\":\"$B/v1\"}";;
 esac
 p=$(curl -s -H "$H" $A/providers/mp)
-spec=$(echo "$p" | jq -c --argjson ep "$ep" '{id, name, endpoints: $ep, keys: [.keys[] | {id}], models: [{id: "group/gpt-6-luna"}, {id: "group/claude-sonnet-5-5"}], revision}')
+spec=$(echo "$p" | jq -c --argjson ep "$ep" '{id, name, endpoints: $ep, keys: [.keys[] | {id}], models: [.models[] | {id}], revision}')
 curl -s -H "$H" -X PUT $A/providers/mp -d "$spec" | jq -c '{endpoints, revision, modelsError}'

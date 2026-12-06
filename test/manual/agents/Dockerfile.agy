@@ -1,0 +1,6 @@
+# Antigravity CLI（agy）：在 birdie-agent-test:local 上用官方安装脚本装到 ~/.local/bin
+# docker build -t birdie-agent-test:agy -f test/manual/agents/Dockerfile.agy test/manual/agents
+FROM birdie-agent-test:local
+USER agent
+RUN curl -fsSL https://antigravity.google/cli/install.sh | bash && /home/agent/.local/bin/agy --version
+ENV PATH=/home/agent/.local/bin:$PATH

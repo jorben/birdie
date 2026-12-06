@@ -49,6 +49,8 @@ pi（`@earendil-works/pi-coding-agent`）：把 `pi-models.json` 复制成容器
 
 `pi-models.json` 里一个模型走 `openai-responses`、一个走 `anthropic-messages`（`baseUrl` 不带 `/v1`）。注意 `group/<id>` 在 birdie 里是 birdie 自己的路由组：要请求上游 magpie 的组，先在 birdie 里建同名的组，成员写 `<provider>/group/<id>`。
 
-`run-pi.sh <model>`、`run-claude.sh`、`run-codex.sh` 在新容器里用 pi、Claude Code、Codex CLI 跑一个“运行、修两处 bug、再运行”的任务；`switch-mp.sh <chat|anthropic|responses|gemini>` 把 provider `mp` 的端点换成只有那一种协议（这两个脚本里的路径按 2026-12-06 那次的 `/tmp/bdagent` 写死，照着改）。
+Antigravity CLI（agy，取代了 Gemini CLI，只说 Gemini API）：镜像用 `Dockerfile.agy`（在上面的镜像里装 agy）。`~/.gemini/antigravity-cli/settings.json` 设 `"modelProvider": "gemini"`，在 `customModelsConfig.customModels` 里登记 `{"apiProvider": "API_PROVIDER_GOOGLE_GEMINI", "modelName": "<provider>/<model>"}`；env 文件里放 `GEMINI_API_KEY=<birdie 签发的 key>` 和 `GOOGLE_GEMINI_BASE_URL=http://127.0.0.1:3525`。agy 对不在本机的地址要求 https，所以容器用 `--network container:bd-daemon` 和 daemon 共用网络命名空间。然后 `agy --dangerously-skip-permissions --model <登记的名字> -p "<任务>"`（`-p` 后面紧跟提示词）。
+
+`run-pi.sh <model>`、`run-agy.sh <model>`、`run-claude.sh`、`run-codex.sh` 在新容器里用 pi、agy、Claude Code、Codex CLI 跑一个“运行、修两处 bug、再运行”的任务；`switch-mp.sh <chat|anthropic|responses|gemini>` 把 provider `mp` 的端点换成只有那一种协议（这两个脚本里的路径按 2026-12-06 那次的 `/tmp/bdagent` 写死，照着改）。
 
 结束后 `docker rm -f bd-daemon` 会删掉容器里的数据目录（包括插件账号的凭证）。

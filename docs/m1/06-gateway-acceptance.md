@@ -27,7 +27,7 @@
 - **Claude Code → 只有 Chat 协议的上游**（本机 magpie 的 `group/deepseek-v4-1-flash`，birdie 里的 provider 只配了 Chat 端点），开着推理：多轮工具调用通过（G2）。
 - **Codex CLI → 只有 Chat 协议的上游**：用 `apply_patch` 修两处 bug，通过；没有发 `previous_response_id`（G3 的 Codex 项）。
 
-下面四项里只剩 Gemini CLI。
+下面四项都已用真实 Agent 验证（见 [08-acceptance.md](08-acceptance.md) §1）。Gemini 那一项改用 Antigravity CLI（agy）：Google 已经用它取代了 Gemini CLI，它同样只说 Gemini API。
 
 ## 还没验证的（需要真实厂商的 key 和真实的 Agent）
 
@@ -46,8 +46,8 @@
    - 在 `~/.codex/config.toml` 里加一个 `wire_api = "responses"` 的 provider，`base_url = "$URL/v1"`，`env_key` 指向放 `$KEY` 的环境变量。
    - 预期：完成一次改文件的任务（`apply_patch` 是自由格式工具，会转成函数再转回来）。
    - 同时确认 Codex 在 API Key 模式下不发 `previous_response_id`。如果发了，会得到 400 和说明。
-4. **G3：Gemini CLI → Anthropic 协议的 provider**
-   - 设 `GOOGLE_GEMINI_BASE_URL=$URL`、`GEMINI_API_KEY=$KEY`（自定义地址的变量名以 Gemini CLI 当时的文档为准），模型写 `<provider>/<model>`。
+4. **G3：Antigravity CLI（agy，取代了 Gemini CLI）→ Anthropic 协议的 provider**
+   - `~/.gemini/antigravity-cli/settings.json` 设 `"modelProvider": "gemini"`，在 `customModelsConfig.customModels` 里登记模型（`{"apiProvider": "API_PROVIDER_GOOGLE_GEMINI", "modelName": "<provider>/<model>"}`）；环境变量 `GOOGLE_GEMINI_BASE_URL=$URL`（不带 `/v1beta`）、`GEMINI_API_KEY=$KEY`；`agy --model <登记的名字> -p "<任务>"`。agy 对不在本机的地址要求 https。
    - 预期：完成一次带工具调用的对话。
 
 每一步出问题时，记下 birdied 日志（`--log-level debug`）和 `usage/records` 里那条记录的 `status` / `error`。

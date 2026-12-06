@@ -43,7 +43,7 @@ provider 有和客户端相同的协议就**原样转发**；否则按 Anthropic
 
 客户端要流式、而上游回复的 `Content-Type` 不是 `text/event-stream` 时（ChatGPT 的 Codex 后端就不带），看回复的第一个非空白字节：不是 `{` 或 `[` 就当作 SSE，原样转发和转换都照此处理。
 
-回复原样写回客户端，流式时逐字节转发（上游的注释和心跳也照转），同时从中读出用量。上游的错误码和错误体原样返回。
+回复原样写回客户端，流式时逐字节转发（上游的注释和心跳也照转；Gemini 的流例外，注释行丢掉，见 [routing.md](routing.md) 的心跳），同时从中读出用量。上游的错误码和错误体原样返回。
 
 ## 转换
 
@@ -67,6 +67,7 @@ IR 只保留四种协议共有的部分：文本、图片（base64 或 URL）、
 | Gemini 的工具 schema | 用 `parametersJsonSchema` 发，它接受完整的 JSON Schema |
 | Gemini 的用量 | `candidatesTokenCount` 不含推理，输出 = candidates + thoughts |
 | Responses 上游 | `store: false`；带回的 reasoning 项的 `summary` 只写 `type`、`text`（多余的字段会被拒绝）；要推理时加 `reasoning.summary: auto` 和 `include: ["reasoning.encrypted_content"]` |
+| Gemini 的 `functionResponse` 放在 role `model` 下 | Antigravity CLI 就这样发工具结果：不管 content 的 role，`functionResponse` 一律当作用户这一侧的工具结果 |
 | Codex 的 Responses Lite | 工具在 `input` 的 `additional_tools` 项里、按 namespace 分组：转换时 namespace 里的工具以 `<namespace>__<name>` 发出（`functions` 不加前缀），调用写回时还原；原样转发到插件以外的 Responses 上游时挪进 `tools`，去掉 `reasoning.context` 和 Lite 标记 |
 | `previous_response_id` | 只能原样转发到 Responses 上游；转到别的协议时返回 400，说明原因 |
 
