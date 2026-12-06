@@ -310,6 +310,9 @@ func (g *Gateway) newUpstream(ctx context.Context, r *http.Request, c *call, url
 	if err != nil {
 		return nil, err
 	}
+	if ua := agentUA(r.Header, c.up); ua != "" {
+		req.Header.Set("User-Agent", ua) // 见 useragent.go；没设时 outbound 补 birdie/<版本>
+	}
 	for k, v := range c.rt.p.Headers {
 		req.Header.Set(k, v)
 	}

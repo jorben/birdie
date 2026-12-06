@@ -14,7 +14,14 @@
 
 ## 出站请求
 
-都经 `internal/daemon/outbound` 的客户端发出（推理转发、拉模型列表、测试连接、模型目录，以及插件的 `Host.HTTPClient()`）。没有设 `User-Agent` 的请求带 `birdie/<版本>`；已经设了的不动（例如 Codex 插件按厂商的要求自称 Codex CLI）。不转发 Agent 自己的 `User-Agent`。
+都经 `internal/daemon/outbound` 的客户端发出（推理转发、拉模型列表、测试连接、模型目录，以及插件的 `Host.HTTPClient()`）。没有设 `User-Agent` 的请求带 `birdie/<版本>`；已经设了的不动（例如 Codex 插件按厂商的要求自称 Codex CLI）。
+
+推理转发在两种情况下改为转发 Agent 自己的 `User-Agent`，因为有的中转站只放行官方客户端（参照 magpie）：
+
+- Claude Code（`User-Agent` 是 `claude-cli/…`）访问 Anthropic 协议的上游；
+- Codex（`User-Agent` 或 `originator` 以 `codex` 开头）访问 Chat 或 Responses 协议的上游。
+
+只转发 `User-Agent` 这一个头；provider 的自定义 header 里设了 `User-Agent` 时以它为准。代码在 `internal/daemon/gateway/useragent.go`。
 
 ## 模型列表
 
