@@ -3,6 +3,10 @@
 /dist/
 /birdied
 /birdie-build
+/birdie-desktop
+/birdie-desktop.exe
+# 发版时为各平台编进安装包的 birdied（docs/m2/01-plan.md §8），不进仓库
+/resources/*/bin/
 *.exe
 
 # 本地工具与系统文件
