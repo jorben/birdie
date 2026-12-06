@@ -285,8 +285,9 @@ jobs:
         run: |
           set -eu
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
-          printf '\n> The macOS apps of this prerelease are signed ad hoc, not notarized: install with\n> `curl -fsSL https://github.com/%s/releases/download/%s/install.sh | sh`, or remove the quarantine after\n> downloading the disk image (`xattr -dr com.apple.quarantine /Applications/birdie.app`).\n' \
-            "$GITHUB_REPOSITORY" "$TAG" >> notes.md
+          # install.sh 在 macOS 上只装 latest，预发布版不是 latest；curl 下载的归档不带隔离标记，解压就能打开
+          printf '\n> The macOS apps of this prerelease are signed ad hoc, not notarized. Install by downloading the\n> archive with curl, which sets no quarantine, and unpacking it:\n> `mkdir -p ~/Applications && curl -fsSL https://github.com/%s/releases/download/%s/birdie-%s-darwin-arm64.tar.gz | tar -xz -C ~/Applications`\n> (`darwin-amd64` on an Intel Mac). A disk image downloaded in a browser needs\n> `xattr -dr com.apple.quarantine ~/Applications/birdie.app` first.\n' \
+            "$GITHUB_REPOSITORY" "$TAG" "$BIRDIE_VERSION" >> notes.md
           gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
 
   publish:

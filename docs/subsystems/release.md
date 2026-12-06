@@ -36,7 +36,7 @@ MyGo 的安装程序装新版本时不运行旧版本的卸载程序（和 elect
 2. **build**：三个平台并行，macOS 在 macOS runner 上（`darwin/arm64,darwin/amd64`），Windows（`windows/amd64,windows/arm64`，NSIS 用 apt 装）和 Linux（`linux/amd64,linux/arm64`）在 Linux runner 上。没有更新私钥直接失败。说明写成本次构建里临时的 `CHANGELOG.md` 的一节交给 MyGo（更新窗口里显示）。`bundle-birdied.sh`，`mygo build -upload`，`check-package.sh`，macOS 再 `codesign --verify --deep --strict`（公证过的还 `stapler validate`）。各平台的纯净版 `birdied` 打成 `birdied-<版本>-<os>-<arch>.tar.gz`（Windows 是 `.zip`）一起上传（D29）。
 3. **publish**：把 `birdied` 归档的校验和补进 `SHA256SUMS`（每个平台上传时 MyGo 都会合并重传它，所以放在最后），草稿发布为 prerelease，不设为 latest。验证后手动 `gh release edit vX.Y.Z --prerelease=false --latest` 转正。
 
-**macOS 签名**照 litemd：`APPLE_CERTIFICATE` 导进临时钥匙串，签名身份按 `APPLE_TEAM_ID` 从证书里读，`notarytool store-credentials` 存公证凭据，再把 `MACOS_SIGNING_IDENTITY`、`NOTARY_KEYCHAIN` 写进环境给 `mygo.config.ts` 读，跑完删掉钥匙串。五个 Apple secret 都没有时，**预发布版**的 macOS 包是 ad hoc 签名、不公证，Release 说明里写明用 `install.sh` 安装（`curl` 下载不带隔离标记）或去掉隔离标记；**正式版**直接失败；只有一部分时失败。
+**macOS 签名**照 litemd：`APPLE_CERTIFICATE` 导进临时钥匙串，签名身份按 `APPLE_TEAM_ID` 从证书里读，`notarytool store-credentials` 存公证凭据，再把 `MACOS_SIGNING_IDENTITY`、`NOTARY_KEYCHAIN` 写进环境给 `mygo.config.ts` 读，跑完删掉钥匙串。五个 Apple secret 都没有时，**预发布版**的 macOS 包是 ad hoc 签名、不公证，Release 说明里写明用 `curl` 下载更新归档解压到 `~/Applications`（`curl` 不加隔离标记，能直接打开），或者给浏览器下载的磁盘映像去掉隔离标记。不能写 `install.sh`：它在 macOS 上只装 latest、不接受归档，而预发布版不是 latest；**正式版**直接失败；只有一部分时失败。
 
 **试运行**：手动运行 workflow、tag 留空，用当前分支按 `0.0.0-dryrun.<序号>` 构建三个平台（也写更新清单），安装包作为这次运行的产物，不建 Release、不签名。改了 workflow 或打包配置后，打 tag 之前先试运行一次。
 
@@ -53,3 +53,10 @@ MyGo 的安装程序装新版本时不运行旧版本的卸载程序（和 elect
 - `mygo build -platform darwin/arm64,windows/amd64,linux/amd64`（本机装了 `makensis`）：三个平台都出包，`check-package.sh` 通过；只编了两个平台的 `birdied` 时它报出缺的那个，版本不对时也报错。
 - 打包出来的 macOS 应用（正式版身份，`MYGO_INSPECTOR=1` 加 `-tags e2e` 构建以便自动化操作）：向导里安装本地 Daemon，用的是包里的 `birdied`（版本和构建时给的一致），服务是 `io.github.jorben.birdie.daemon`、端口 3525/3526，管理 header 存进了系统钥匙串（不是兜底文件）；设置页“检查更新…”打开原生的“软件更新”窗口（还没有发布过带更新清单的 Release，报 404）。退出后运行 `--uninstall-cleanup`：服务、plist、钥匙串条目、桌面端的数据都删掉了，Daemon 的数据保留；什么都没装时运行它也成功退出。
 - `mygo build -debug` 的应用 `mygo.IsDev()` 为真（MyGo 只在非 debug 的构建里写入 production 标记），自动化验证正式版身份时要用 `MYGO_INSPECTOR=1` 而不是 `-debug`。
+
+## `v0.2.0-rc.1`（2026-12-07）
+
+- 推 tag 后 `release.yml` 四个作业全部成功：草稿、三个平台构建和上传、发布为 prerelease（不是 latest，`releases/latest` 仍是 404）。资产：六个平台的安装包和更新归档、六份签名的更新清单、`deb`、`rpm`、纯净版 `birdied` 归档、`install.sh`、`install.ps1`、`SHA256SUMS`。没有 Apple secret，macOS 是 ad hoc 签名，说明里附了安装方法；第一版说明里写的 `install.sh` 在 macOS 上装不了预发布版，已改正（Release 正文和 workflow）。
+- **macOS**（本机，arm64）：`curl` 下载更新归档、按 `SHA256SUMS` 校验、解压到 `~/Applications`：`spctl` 拒绝（ad hoc，预期），但没有隔离标记，能直接打开；以正式版身份运行（`version=0.2.0-rc.1 dev=false`），包里的 `birdied` 是 `v0.2.0-rc.1`。
+- **Linux**（Ubuntu 24.04 容器，arm64，普通用户）：`sh install.sh <归档>` 装到 `~/.local/birdie.app` 并注册桌面入口，`xvfb-run` 下以正式版身份启动，没有托盘宿主时按“关闭即退出”处理；`deb`（root）的依赖是 `libgtk-3-0 | libgtk-3-0t64, libsecret-1-0`，`apt-get install` 能解析，装在 `/opt/birdie`，`birdied` 版本对。
+- **Windows**：CI 的 `installer (windows)` 在 Windows runner 上静默安装、检查、静默卸载（每次推送都跑）；实机检查（非管理员账户、Defender、登录后自动启动）是 W12 的事。
