@@ -67,6 +67,7 @@ IR 只保留四种协议共有的部分：文本、图片（base64 或 URL）、
 | Gemini 的工具 schema | 用 `parametersJsonSchema` 发，它接受完整的 JSON Schema |
 | Gemini 的用量 | `candidatesTokenCount` 不含推理，输出 = candidates + thoughts |
 | Responses 上游 | `store: false`；带回的 reasoning 项的 `summary` 只写 `type`、`text`（多余的字段会被拒绝）；要推理时加 `reasoning.summary: auto` 和 `include: ["reasoning.encrypted_content"]` |
+| Codex 的 Responses Lite | 工具在 `input` 的 `additional_tools` 项里、按 namespace 分组：转换时 namespace 里的工具以 `<namespace>__<name>` 发出（`functions` 不加前缀），调用写回时还原；原样转发到插件以外的 Responses 上游时挪进 `tools`，去掉 `reasoning.context` 和 Lite 标记 |
 | `previous_response_id` | 只能原样转发到 Responses 上游；转到别的协议时返回 400，说明原因 |
 
 ## 推理状态的往返（§7.8）

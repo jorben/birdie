@@ -84,6 +84,7 @@
 - **原样转发的流**：先攒着上游的事件（注释、心跳也攒着），等到第一个不是错误的数据事件才写出。第一个事件就是错误（Anthropic 的 `error` 事件、Chat 的 `{"error":…}`、Responses 的 `response.failed`）时，算作失败。
 - **转换的流**：先攒着 IR 事件，出现第一段内容，或者回复结束，才写出。
 - **非流式**：整个回复读完才写，本来就不受影响。
+- **写出结束标记就算完成**：原样转发时，结束标记（`[DONE]`、`response.completed` / `response.incomplete`、`message_stop`）一写给客户端，这次尝试就按成功记，不再等上游关连接。客户端收到结束标记就断开是正常的。
 - **没有结束标记就断了的流**：Chat 的 `[DONE]`、Anthropic 的 `message_stop`、Responses 的 `response.completed` 没来，算作断流（Gemini 没有结束标记）。
 
 ## 心跳、停滞、首字节前的等待上限（§7.6）
