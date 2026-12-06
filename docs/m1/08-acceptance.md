@@ -26,7 +26,7 @@
 | W8 | 模型目录 | 完成 | [providers-catalog.md](../subsystems/providers-catalog.md) |
 | W9 | 用量 | 完成；W13 补上保留期 | [usage.md](../subsystems/usage.md) |
 | W10 | 插件宿主 | 完成；`pkg/plugin/v0.1.0` 已打 tag | [plugins.md](../subsystems/plugins.md) |
-| W11 | 构建工具与发版流程 | 完成；发版检查要等主仓库第一次打 tag 才会运行 | [build.md](../subsystems/build.md) |
+| W11 | 构建工具与发版流程 | 完成；发版检查已用 `v0.1.0-rc.1` 实际跑过 | [build.md](../subsystems/build.md) |
 | W12 | Codex 原型 | 完成；私有仓库 `jorben/birdie-plugin-codex` | [07](07-codex-prototype.md) |
 | W13 | 收尾 | 完成，见下 | 本文 |
 | W14 | 桌面端技术验证 | 完成（有手动项待补） | [02](02-desktop-spike.md) |
@@ -58,7 +58,7 @@ W13 做了什么：
 - 失败分类的关键词只用测试样例验证过，各家厂商的真实措辞要在使用中校正。
 - `build/Dockerfile`、Docker 镜像在 M3。
 - `pkg/plugin` 的接口问题清单（[07](07-codex-prototype.md) §3）留给 v0.2。
-- 主仓库还没有打过发版 tag，发版检查（`release check`）没有真正运行过。
+- `release check` 已在 2026-12-06 用预发布 tag `v0.1.0-rc.1`（`1b5adda`）实际跑过并通过：`pkg/plugin v0.1.0` 的 tag 存在，`birdie-build --birdie v0.1.0-rc.1` 从模块代理构建，`go version -m` 和 `birdied version` 都报 `v0.1.0-rc.1`。它只做检查，不发布二进制和镜像（M2、M3）。
 
 ## 5. 怎么重新验收
 

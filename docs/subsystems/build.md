@@ -50,7 +50,7 @@ birdie-build --birdie v0.4.0 \
   - `test/fakeplugin` require 的 `pkg/plugin` 和主 module 一致；
   - 用 `birdie-build --birdie <tag>` 从模块代理构建纯净版，`go version -m` 里的主 module 是这个 tag，`birdied version` 报这个版本。
 
-这一项要等主仓库第一次打 tag 时才真正运行过。
+2026-12-06 用预发布 tag `v0.1.0-rc.1` 实际跑过一次，全部通过。
 
 ## 测试
 
