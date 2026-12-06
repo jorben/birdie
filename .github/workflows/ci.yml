@@ -28,8 +28,17 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-          # 除了自己的 pkg/plugin tag 没有第三方依赖，先不开模块缓存；引入依赖后改成 cache-dependency-path
-          cache: false
+          cache-dependency-path: |
+            go.sum
+            go.work.sum
+      - name: fonts and GTK for the desktop tests (Linux)
+        # 桌面端（MyGo 原生 UI）在 Linux 上用 GTK 3 排版文字；runner 默认没有 CJK 字体，中文会渲染成空白
+        # （docs/m1/02-desktop-spike.md 发现第 1、2 条）
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-3-0 fonts-noto-cjk >/dev/null
+          fc-match 'sans-serif:lang=zh-cn'
       - name: gofmt
         if: runner.os == 'Linux'
         run: |
@@ -42,7 +51,15 @@ jobs:
       - name: go vet
         run: go vet ./...
       - name: go test
-        run: go test -race ./...
+        # 桌面端的页面测试用 ui.Tester 无窗口渲染，截图存进 BIRDIE_DESKTOP_SHOTS，作为产物给人看
+        shell: bash
+        run: BIRDIE_DESKTOP_SHOTS="$RUNNER_TEMP/desktop-shots" go test -race ./...
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: desktop-shots-${{ matrix.os }}
+          path: ${{ runner.temp }}/desktop-shots
+          if-no-files-found: warn
       - name: test plugin module (test/fakeplugin)
         # 测试专用插件是独立 module，./... 不包含它（test/e2e 会编译它的 main）
         run: |
@@ -68,7 +85,7 @@ jobs:
       - run: go test ./...
 
   cross-build:
-    # Daemon 一律纯 Go（D30）：CGO_ENABLED=0 交叉编译到所有目标平台
+    # Daemon 一律纯 Go（D30），桌面端也不用 cgo（docs/m2/01-plan.md §2）：CGO_ENABLED=0 交叉编译到所有目标平台
     name: build (${{ matrix.goos }}/${{ matrix.goarch }})
     strategy:
       fail-fast: false
@@ -85,9 +102,22 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-          cache: false
-      - name: build birdied and birdie-build
-        run: go build -trimpath -o out/ ./cmd/birdied ./cmd/birdie-build
+          cache-dependency-path: |
+            go.sum
+            go.work.sum
+      - name: build birdied, birdie-build and birdie-desktop
+        run: go build -trimpath -o out/ ./cmd/birdied ./cmd/birdie-build ./cmd/birdie-desktop
+      - name: birdied has no third-party module
+        # 第三方模块都是桌面端的（internal/deptest 也查这一条）；这里看实际编出来的二进制
+        env:
+          GOOS: ""
+          GOARCH: ""
+        run: |
+          exe="out/birdied$([ "${{ matrix.goos }}" = windows ] && echo .exe)"
+          go version -m "$exe" | awk '$1=="dep"{print $2}' | tee deps.txt
+          if grep -v -x 'github.com/jorben/birdie/pkg/plugin' deps.txt; then
+            echo "birdied links third-party modules (above)"; exit 1
+          fi
       - name: build without go.work
         # 主 module 不能依赖 go.work（docs/m1/01-plan.md §9.4）：go.mod 里 require 的 pkg/plugin 必须是
         # 真实存在的 tag。pkg/plugin 改了接口而没打新 tag 时这一步会失败，提醒先打 tag 再改 go.mod

@@ -1,4 +1,5 @@
-// Package deptest 用测试守住仓库的依赖规则（docs/m1/01-plan.md §3、docs/architecture.md §7）。
+// Package deptest 用测试守住仓库的依赖规则（docs/m1/01-plan.md §3、docs/m2/01-plan.md §3、
+// docs/architecture.md §7）。
 //
 // 规则只看 `go list -deps -json` 的结果：目录还不存在的包自然不出现，规则照样通过，
 // 所以骨架阶段就能跑。
@@ -20,19 +21,53 @@ const (
 	xPkgs       = mainModule + "/internal/x"
 	apiPkg      = mainModule + "/pkg/api"
 	birdiedCmd  = mainModule + "/cmd/birdied"
+	birdiedPkg  = mainModule + "/pkg/birdied" // birdie-build 生成的自定义构建经它进入 Daemon
+
+	desktopCmd   = mainModule + "/cmd/birdie-desktop"
+	desktopTest  = mainModule + "/test/desktop"
+	desktopUI    = desktopPkgs + "/ui"
+	localesPkg   = desktopPkgs + "/locales"
+	editPkg      = mainModule + "/pkg/edit"
+	agentdeclPkg = mainModule + "/pkg/agentdecl"
+
+	// onevra 是桌面端的组件库，只有 desktop/ui 可以直接 import（docs/desktop-ui.md §5）
+	onevra = "github.com/oneo-me/onevra"
 )
 
-// uiModules 是桌面端用的界面库，birdied 二进制里不能出现（D5）。
-var uiModules = []string{"github.com/egoist/mygo", "github.com/oneo-me/onevra"}
+// desktopSide 是桌面端的代码：只经 pkg/client 访问 Daemon，插件相关只能用 decl。
+var desktopSide = []string{desktopPkgs, desktopCmd, desktopTest}
 
-// thirdParty 是主 module 允许依赖的第三方模块。新增依赖时在这里登记，
-// 这样插件或其他意外的模块被引进主 module 时测试会报出来（docs/m1/01-plan.md §2）。
-var thirdParty = []string{}
+// thirdParty 是主 module 允许依赖的第三方模块。新增依赖时在这里登记，THIRD_PARTY_NOTICES 同步补上，
+// 这样插件或其他意外的模块被引进主 module 时测试会报出来（docs/m1/01-plan.md §2、docs/m2/01-plan.md §2）。
+// 这些都只给桌面端用：birdied 的依赖里一个第三方模块都不能有（birdiedRules）。
+var thirdParty = []string{
+	// 桌面端：MyGo（D5）、Onevra，以及它们链接进来的模块
+	"github.com/egoist/mygo",
+	"github.com/oneo-me/onevra/source",
+	"github.com/ebitengine/purego",
+	"github.com/go-text/typesetting",
+	"golang.org/x/image",
+	"golang.org/x/net",
+	"golang.org/x/text",
+}
+
+// editModules 是 pkg/edit 可以依赖的解析库（W2 移植时引入，届时同步登记到 thirdParty）。
+var editModules = []string{
+	"gopkg.in/yaml.v3",
+	"github.com/pelletier/go-toml/v2",
+	"github.com/tidwall/gjson",
+	"github.com/tidwall/match",
+	"github.com/tidwall/pretty",
+	"github.com/tidwall/jsonc",
+	"github.com/fsnotify/fsnotify",
+	"golang.org/x/sys",
+}
 
 // Package 是 `go list -json` 输出里规则用到的字段。
 type Package struct {
 	ImportPath string
 	Standard   bool
+	Imports    []string // 直接 import 的包
 	Deps       []string // 传递依赖的导入路径
 	Module     *struct{ Path string }
 }
@@ -80,9 +115,14 @@ func (g Graph) sorted() []Package {
 
 // forbid 检查 from 下面的每个包都不（直接或间接）依赖 banned 下面的包，allowed 下面的除外。
 func (g Graph) forbid(from string, banned, allowed []string) []string {
+	return g.forbidAny([]string{from}, banned, allowed)
+}
+
+// forbidAny 是 forbid，起点是 from 里任何一个前缀下面的包。
+func (g Graph) forbidAny(from, banned, allowed []string) []string {
 	var bad []string
 	for _, p := range g.sorted() {
-		if !under(p.ImportPath, from) {
+		if !underAny(p.ImportPath, from) {
 			continue
 		}
 		for _, d := range p.Deps {
@@ -100,8 +140,22 @@ func MainModuleRules(g Graph) []string {
 	bad = append(bad, g.forbid(daemonPkgs, []string{desktopPkgs}, nil)...)
 	bad = append(bad, g.forbid(xPkgs, []string{daemonPkgs, desktopPkgs}, nil)...)
 	// 桌面端只经 pkg/client 访问 Daemon；插件相关只能用纯数据的 decl
-	bad = append(bad, g.forbid(desktopPkgs, []string{daemonPkgs, pluginModule}, []string{declPkg})...)
-	bad = append(bad, g.forbid(birdiedCmd, uiModules, nil)...)
+	bad = append(bad, g.forbidAny(desktopSide, []string{daemonPkgs, pluginModule}, []string{declPkg})...)
+	bad = append(bad, g.birdiedRules()...)
+	bad = append(bad, g.onevraOnlyInUI()...)
+	bad = append(bad, g.editRules()...)
+	bad = append(bad, g.stdOnly(agentdeclPkg, "pkg/agentdecl 是纯数据的声明类型，只能依赖标准库")...)
+	// 文案是桌面端的；Daemon 的日志和错误信息是英文
+	for _, p := range g.sorted() {
+		if p.modulePath() != mainModule || underAny(p.ImportPath, desktopSide) {
+			continue
+		}
+		for _, d := range p.Deps {
+			if under(d, localesPkg) {
+				bad = append(bad, fmt.Sprintf("%s 依赖了 %s（文案只给桌面端用）", p.ImportPath, d))
+			}
+		}
+	}
 
 	// pkg/api 是契约包：只依赖标准库和 decl
 	for _, p := range g.sorted() {
@@ -138,6 +192,91 @@ func MainModuleRules(g Graph) []string {
 		}
 	}
 	return bad
+}
+
+// birdiedRules：birdied 和它的公开入口 pkg/birdied 只依赖标准库、主 module 和 pkg/plugin。
+// 第三方模块都是桌面端的（thirdParty），纯净版 Daemon 不因桌面端变大，也不带进插件用户的构建。
+func (g Graph) birdiedRules() []string {
+	var bad []string
+	for _, p := range g.sorted() {
+		if !under(p.ImportPath, birdiedCmd) && !under(p.ImportPath, birdiedPkg) {
+			continue
+		}
+		for _, d := range p.Deps {
+			dep, ok := g[d]
+			if !ok || dep.Standard {
+				continue
+			}
+			if m := dep.modulePath(); m != mainModule && m != pluginModule {
+				bad = append(bad, fmt.Sprintf("%s 依赖了 %s（模块 %s）；birdied 不能有第三方依赖", p.ImportPath, d, m))
+			}
+		}
+	}
+	return bad
+}
+
+// onevraOnlyInUI：主 module 里只有 desktop/ui 可以直接 import Onevra，页面只用 desktop/ui。
+// 间接依赖不算（页面经 desktop/ui 用到 Onevra 是正常的），所以看的是 Imports。
+func (g Graph) onevraOnlyInUI() []string {
+	var bad []string
+	for _, p := range g.sorted() {
+		if p.modulePath() != mainModule || under(p.ImportPath, desktopUI) {
+			continue
+		}
+		for _, d := range p.Imports {
+			if under(d, onevra) {
+				bad = append(bad, fmt.Sprintf("%s 直接 import 了 %s；组件库只能经 internal/desktop/ui 使用", p.ImportPath, d))
+			}
+		}
+	}
+	return bad
+}
+
+// editRules：pkg/edit 只依赖标准库、internal/x 和登记过的解析库（editModules）。
+func (g Graph) editRules() []string {
+	var bad []string
+	for _, p := range g.sorted() {
+		if !under(p.ImportPath, editPkg) {
+			continue
+		}
+		for _, d := range p.Deps {
+			dep, ok := g[d]
+			if ok && dep.Standard || under(d, editPkg) || under(d, xPkgs) {
+				continue
+			}
+			if ok && dep.modulePath() != mainModule && contains(editModules, dep.modulePath()) {
+				continue
+			}
+			bad = append(bad, fmt.Sprintf("%s 依赖了 %s（pkg/edit 只能依赖标准库、internal/x 和登记过的解析库）", p.ImportPath, d))
+		}
+	}
+	return bad
+}
+
+// stdOnly：pkg 下面的包只依赖标准库和它自己。
+func (g Graph) stdOnly(pkg, why string) []string {
+	var bad []string
+	for _, p := range g.sorted() {
+		if !under(p.ImportPath, pkg) {
+			continue
+		}
+		for _, d := range p.Deps {
+			if dep, ok := g[d]; ok && dep.Standard || under(d, pkg) {
+				continue
+			}
+			bad = append(bad, fmt.Sprintf("%s 依赖了 %s（%s）", p.ImportPath, d, why))
+		}
+	}
+	return bad
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
 }
 
 // PluginModuleRules 检查 pkg/plugin 模块：它不能依赖主 module 的任何包（D23）。

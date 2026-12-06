@@ -481,6 +481,12 @@ M2 只有本地实例，是 architecture.md §3.1 完整流程的子集：
 - W2、W3、W4 不依赖界面，可以和 W1 同时开始；W4 的 Daemon 侧改动（`birdied stop`、`--json`）最先做。
 - W8 里四个 Agent 互相独立，可以逐个完成；顺序是 Claude Code（纯 `config` 声明，先把引擎走通）、Codex、OpenCode、agy。
 - W11 不等页面做完：外壳和 `daemonctl` 能跑之后就搭打包和发版流程，越早发现签名、安装包的问题越好。
+- W0 已于 2026-12-07 完成。magpie LESSONS 的桌面端条目摘在 [02-lessons.md](02-lessons.md)，末尾列了要落实到各工作包的待办。实现时的取舍：
+  - **骨架**：§3 的包先各有一个 `doc.go` 写明职责和对应的章节；`desktop/ui` 只有骨架用到的几个封装（主题、标题、正文、主窗口），`pages` 只有一个显示应用名的首页，`cmd/birdie-desktop` 打开一个窗口显示它。`mygo.config.ts`、`resources/` 随应用配置放到 W1，`internal/x/filememo` 随 `pkg/edit` 放到 W2：现在建只会是没人验证过的空壳。
+  - **依赖**：主 module 引入 MyGo `v0.11.1`、Onevra `source/v0.2026.19`（开工时的最新版，和 W14 相同），连同它们链接进来的 purego、go-text/typesetting、`golang.org/x/{image,net,text}` 登记在 `internal/deptest` 的 `thirdParty`，`THIRD_PARTY_NOTICES` 附上许可证原文。`pkg/edit` 的解析库到 W2 引入时再登记。仓库加入 `go.work.sum`。
+  - **新的依赖规则**：桌面端的规则从 `internal/desktop` 扩大到 `cmd/birdie-desktop` 和 `test/desktop`；`cmd/birdied` 和 `pkg/birdied` 不能依赖任何第三方模块（取代原来只禁 MyGo、Onevra 的那条，`pkg/birdied` 是自定义构建的入口，所以也在内）；只有 `desktop/ui` 能直接 import Onevra（看直接的 import，页面经 `desktop/ui` 间接用到不算）；`pkg/edit` 只依赖标准库、`internal/x` 和登记过的解析库；`pkg/agentdecl` 只依赖标准库；`internal/desktop/locales` 只被桌面端引用。每条都有构造依赖图的用例；在真实代码上故意让页面直接 import Onevra、让 `pkg/birdied` 链接 MyGo、让 `internal/daemon/api` 引用文案，三处都被报出来。
+  - **CI**：没有单独的桌面端 job。`test` 的三个平台本来就跑 `go test -race ./...`，桌面端的测试在里面；Linux 上先装 GTK 3 和 `fonts-noto-cjk`，页面测试的截图作为产物 `desktop-shots-<os>` 上传。`cross-build` 的 6 个目标加上 `cmd/birdie-desktop`，并用 `go version -m` 检查编出来的 `birdied` 除了 `pkg/plugin` 没有别的依赖。开了模块缓存。`spike-desktop.yml` 按计划在 W1 删掉原型时一起删。
+  - **两处顺带的修正**：引入第三方依赖后，`go.work` 下要加载完整的模块图，而 `test/fakeplugin` require 的主 module `v0.0.0` 并不存在（以前就加载不了，只是没触发过），所以 fakeplugin 的 `go.mod` 只对 `v0.0.0` replace 到本地。`birdie-build` 原来 `go list -m -json all`，现在要下载桌面端那些模块的元数据，离线测试会失败；改成只列主 module 和插件（[../subsystems/build.md](../subsystems/build.md)）。
 
 **自用节点**：W0–W5、W7、W8 里的 Claude Code 和 Codex，再加 W9 的 Agents 页。到这里就能用桌面端装好本地 Daemon、添加 provider、把自己的 Agent 接上去日常使用，之后的工作在真实使用中验证。自己用的是带 Codex 插件的自定义构建时，插件的确认和账号授权在 M2 里还没有界面，仍然用 `birdied plugins confirm` 和 curl。
 

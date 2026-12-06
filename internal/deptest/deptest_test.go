@@ -98,6 +98,11 @@ func pkg(path, module string, deps ...string) Package {
 	return Package{ImportPath: path, Module: mod(module), Deps: deps}
 }
 
+// imp 是直接 import 了 deps 的包（Imports 和 Deps 都是 deps）。
+func imp(path, module string, deps ...string) Package {
+	return Package{ImportPath: path, Module: mod(module), Imports: deps, Deps: deps}
+}
+
 func std(path string) Package { return Package{ImportPath: path, Standard: true} }
 
 func TestRulesCatchViolations(t *testing.T) {
@@ -131,6 +136,38 @@ func TestRulesCatchViolations(t *testing.T) {
 			std("fmt"),
 			pkg(pluginModule, pluginModule),
 		}, "pkg/api 只能依赖标准库和 pkg/plugin/decl"},
+		{"desktop entry imports daemon", []Package{
+			pkg(desktopCmd, mainModule, daemonPkgs+"/api"),
+			pkg(daemonPkgs+"/api", mainModule),
+		}, "cmd/birdie-desktop 依赖了"},
+		{"desktop test imports daemon", []Package{
+			pkg(desktopTest, mainModule, daemonPkgs+"/server"),
+			pkg(daemonPkgs+"/server", mainModule),
+		}, "test/desktop 依赖了"},
+		{"page imports onevra directly", []Package{
+			imp(desktopPkgs+"/pages", mainModule, onevra+"/source/components"),
+			pkg(onevra+"/source/components", onevra+"/source"),
+		}, "internal/desktop/pages 直接 import 了 " + onevra},
+		{"pkg/birdied links a third-party module", []Package{
+			pkg(birdiedPkg, mainModule, "golang.org/x/text/language"),
+			pkg("golang.org/x/text/language", "golang.org/x/text"),
+		}, "pkg/birdied 依赖了 golang.org/x/text/language"},
+		{"pkg/edit imports pkg/api", []Package{
+			pkg(editPkg, mainModule, apiPkg),
+			pkg(apiPkg, mainModule),
+		}, "pkg/edit 只能依赖标准库、internal/x 和登记过的解析库"},
+		{"pkg/edit imports an unlisted library", []Package{
+			pkg(editPkg, mainModule, "github.com/someone/yaml"),
+			pkg("github.com/someone/yaml", "github.com/someone/yaml"),
+		}, "pkg/edit 依赖了 github.com/someone/yaml"},
+		{"pkg/agentdecl imports pkg/api", []Package{
+			pkg(agentdeclPkg, mainModule, apiPkg),
+			pkg(apiPkg, mainModule),
+		}, "pkg/agentdecl 是纯数据的声明类型"},
+		{"pkg/client uses the desktop's strings", []Package{
+			pkg(mainModule+"/pkg/client", mainModule, localesPkg),
+			pkg(localesPkg, mainModule),
+		}, "pkg/client 依赖了 " + localesPkg},
 		{"main module imports a plugin", []Package{
 			pkg(birdiedCmd, mainModule, "github.com/someone/birdie-plugin-codex"),
 			pkg("github.com/someone/birdie-plugin-codex", "github.com/someone/birdie-plugin-codex"),
@@ -155,9 +192,36 @@ func TestRulesAllowValidGraph(t *testing.T) {
 		pkg(mainModule+"/pkg/client", mainModule, apiPkg),
 		pkg(daemonPkgs+"/gateway", mainModule, xPkgs+"/steady"),
 		pkg(xPkgs+"/steady", mainModule),
+		// 页面经 desktop/ui 间接用到 Onevra，desktop/ui 直接 import 它；页面和入口用文案
+		imp(desktopCmd, mainModule, desktopPkgs+"/pages", localesPkg),
+		imp(desktopPkgs+"/pages", mainModule, desktopUI, localesPkg, "github.com/egoist/mygo/ui"),
+		imp(desktopUI, mainModule, onevra+"/source/components", "github.com/egoist/mygo/ui"),
+		pkg(localesPkg, mainModule),
+		pkg(onevra+"/source/components", onevra+"/source", "github.com/egoist/mygo/ui"),
+		pkg("github.com/egoist/mygo/ui", "github.com/egoist/mygo"),
+		pkg(editPkg, mainModule, xPkgs+"/steady", "fmt"),
+		pkg(agentdeclPkg, mainModule, "fmt"),
+		// birdied 只依赖主 module 和 pkg/plugin
+		pkg(birdiedCmd, mainModule, birdiedPkg, pluginModule, "fmt"),
+		pkg(birdiedPkg, mainModule, pluginModule),
+		pkg(pluginModule, pluginModule),
 	})
 	if bad := MainModuleRules(g); len(bad) > 0 {
 		t.Errorf("合法的依赖图报了违规：%q", bad)
+	}
+}
+
+// pkg/edit 可以用 editModules 里的解析库（它们在 W2 引入时才登记进 thirdParty，所以这里只跑 editRules）。
+func TestEditRulesAllowParsers(t *testing.T) {
+	g := newGraph([]Package{
+		pkg(editPkg, mainModule, "gopkg.in/yaml.v3", "github.com/tidwall/gjson", xPkgs+"/steady", "fmt"),
+		pkg("gopkg.in/yaml.v3", "gopkg.in/yaml.v3"),
+		pkg("github.com/tidwall/gjson", "github.com/tidwall/gjson"),
+		pkg(xPkgs+"/steady", mainModule),
+		std("fmt"),
+	})
+	if bad := g.editRules(); len(bad) > 0 {
+		t.Errorf("pkg/edit 用登记过的解析库报了违规：%q", bad)
 	}
 }
 
