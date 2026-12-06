@@ -1,6 +1,6 @@
 # birdie 架构：桌面端 + Daemon
 
-> 状态：设计阶段草案（2026-12-04），尚未开始实现。本文只记录当前结论；标了「待决策」的地方需要确认。
+> 状态：M1（Daemon）已完成；M2 的计划评审（2026-12-06）确认的改动已合入本文（D37、首批 Agent 的第 4 个、`birdied stop`）。本文只记录当前结论；标了「待决策」的地方需要确认。
 > 背景：magpie 的结构分析见 [magpie/](magpie/README.md)；桌面端 UI 选型见 [desktop-ui.md](desktop-ui.md)。magpie 各模块的迁移清单见 [magpie/10-migration-notes.md](magpie/10-migration-notes.md)。
 
 ## 0. 已确定的决策
@@ -31,6 +31,7 @@
 | D15 | `birdied` 的两个端口**默认只监听 `127.0.0.1`**，本地和远端相同；对外暴露由部署者显式配置。唯一的例外是官方 Docker 镜像：它用环境变量把容器内的监听地址设为 `0.0.0.0`，暴露范围由端口映射和 compose 网络决定（§4.1、§6.2） |
 | D16 | Daemon 对流式响应关闭反向代理缓冲、长时间无输出时发心跳，流式请求在首字节前的等待有上限；日志不记录管理 header 和 API Key（§4.1） |
 | D36 | 两个端口都提供免认证的 `GET /healthz`，只返回 `instanceId` 和端口类型，用于连通性检测、服务就绪检测和容器健康检查（§4.1） |
+| D37 | **支持的 Agent 用声明扩展**：一个 Agent 就是一份纯数据的声明（配置文件位置、格式、要写的键、值的模板、具名生成器），桌面端有一个通用引擎照着做。桌面端里没有任何 Agent 专属代码，加一个 Agent 不需要重新构建桌面端，也不经过 Daemon（D2）。声明可以内置、放在用户目录，或（M3）取自社区索引；非内置的声明要所有者确认，内容变了要重新确认，路径在加载时就受限（§3.3） |
 
 **认证**
 
@@ -151,7 +152,7 @@
 - **Agent 的实例切换**：每个 Agent 先选目标实例，再从该实例的模型里选；不同实例的模型不合并成一个列表（§3.1）。
 - **本地 Agent 管理（LocalHost）**：在桌面端进程里直接调用 Go 代码，不经过 Daemon：
   - 发现本机装了哪些 Agent，显示版本；
-  - Agent/Field 抽象，Connect / Pick / Drift / Disconnect，用 stash 和 applied 记录改动、断开时还原（移植自 magpie `internal/agent`，首批只接 Claude Code、Codex、Gemini CLI、OpenCode）；
+  - Agent/Field 抽象，Connect / Pick / Drift / Disconnect，用 stash 和 applied 记录改动、断开时还原（移植自 magpie `internal/agent`，首批只接 Claude Code、Codex、Antigravity CLI（agy）、OpenCode；Google 已用 agy 取代 Gemini CLI）；声明之外没有 Agent 专属代码（D37，§3.3）；
   - 保格式编辑（移植自 magpie `internal/edit`）；
   - 为任一实例发起订阅的新授权（唯一的接入方式，D20）：打开本机浏览器，把用户粘贴的回调地址或授权码转给 Daemon；设备码方式则显示用户码（§5.2）；
   - 桌面端不含任何插件专属代码，插件相关的界面都由插件声明的数据生成（§2.6）。
@@ -174,6 +175,7 @@ CLI 不是核心，可以去掉：
 | `birdied serve` | 启动（默认） |
 | `birdied admin-header list\|add <name>\|remove <name>\|rotate <name>` | 管理各组管理 header（设备丢失时 remove 那一组，其他设备不受影响；加 `--revoke-keys` 时连同这台设备签发的 API Key 一起吊销，§4.3）。`add` 和 `rotate` 把新值输出到标准输出，只显示这一次；文件里只存哈希（D17） |
 | `birdied plugins list\|confirm <module>@<version>` | 列出编进来的插件和确认状态；在服务器上直接确认插件，不需要桌面端（D26，§2.5） |
+| `birdied stop` | 请 Daemon 优雅退出：和收到 SIGTERM 一样，等进行中的请求做完。桌面端升级和卸载本地 Daemon 时用它；Windows 上没有别的办法优雅停机 |
 | `birdied version` | 版本和 API 版本 |
 
 这些子命令不需要管理 header（D34）：做法类似 docker CLI，它们经本机控制 socket 请正在运行的 Daemon 执行，改动立即生效，自己从不读写数据文件；Daemon 没在运行或没有权限时报错（`birdied version` 的本地部分除外）。控制 socket 的权限是 0600，能连上它的只有同一系统用户，这些人本来就能读写数据目录。不走管理 API，是因为第一组管理 header 还不存在时没法认证。
@@ -472,11 +474,35 @@ docker build --target bin --output type=local,dest=./out \
 | 能力 | 归属 | 说明 |
 | --- | --- | --- |
 | provider、key、路由组、用量、插件、订阅账号 | Daemon | 本地和远端一样 |
-| Agent 发现、配置改写、漂移检测 | 桌面端 | 只针对桌面端所在的电脑 |
+| Agent 发现、配置改写、漂移检测 | 桌面端 | 只针对桌面端所在的电脑；每个 Agent 怎么接是一份声明，引擎通用（D37、§3.3） |
 | 订阅**新授权**的浏览器一侧 | 桌面端 | 打开浏览器、转交用户粘贴的回调地址或授权码、显示设备码；PKCE 和 token 都在 Daemon（§5.2） |
 | 订阅账号**使用**（刷新 token、发请求） | Daemon（经插件） | 接入之后 |
 | Agent 本地会话文件 | 桌面端（后续） | 网关侧的会话记录在 Daemon |
 | 本地模型（Ollama、LM Studio） | 模型所在机器 | 远端 Daemon 只能访问它自己网络里的模型 |
+
+### 3.3 Agent 用声明扩展（D37）
+
+**问题和 §2.6 的插件界面是同一个**：桌面端是 MyGo 原生 UI，编译后不能动态加载代码，还要签名、公证、打包。如果多支持一个 Agent 就要在桌面端里加代码，用户为了接一个 birdie 还不认识的 Agent 就得自己构建桌面端。Daemon 侧的插件（D21、D22）也不能用：Daemon 不碰任何 Agent（D2），而且那样加一个 Agent 就要重新构建 `birdied`。
+
+**做法：一个 Agent 就是一份声明，桌面端有一个通用引擎。** 声明是纯数据，说明：
+
+| 声明的内容 | 说明 |
+| --- | --- |
+| 身份 | id、名字、协议（`chat` / `responses` / `anthropic` / `gemini`，决定端点后缀和模型名的写法） |
+| 检测 | 可执行文件名、配置目录，用来判断本机装没装 |
+| 配置文件 | 路径（可按平台不同）、格式（JSON / JSONC / TOML / YAML / env）、可以覆盖目录的环境变量名 |
+| 要写的键 | 键的路径、种类（端点 / 密钥 / 主模型 / 模型列表 / 固定值）、值的模板，以及跟随主模型的次要字段 |
+| 生成器 | 算出来的值（模型列表、Codex 的模型目录、单独的 env 文件和启动命令）引用一组固定的具名生成器，生成器实现在桌面端的 Go 代码里。声明不能自带代码；需要新生成器的 Agent 要等一个 birdie 版本 |
+
+引擎负责检测、保格式编辑、stash、applied、漂移和还原，和内置 Agent 走同一条路径（§2.2）。**内置的 Agent 自己也是声明**，这样数据模型由真实 Agent 验证过，别人才照着写得出来。
+
+**声明的来源**：内置（编在桌面端里）、用户目录、社区索引（M3）。
+
+**安全**：声明是数据，但它指挥桌面端读写用户的文件，所以边界要明确（和 §5.3 不读本机凭证是同一个顾虑）：
+
+- 路径只能以 `~/`、标准配置目录或声明里列出的环境变量开头，不能含 `..`；解析符号链接之后必须仍在用户主目录或标准配置目录下。不满足的声明在**加载时**就拒绝。
+- 引擎只读写声明列出的键，不把文件内容交给别处，也不写进日志；密钥字段只写不读回。
+- 非内置的声明第一次出现要所有者确认，确认框里列出会动的文件路径和键名；声明内容变了要重新确认。它是数据而不是代码，所以重新确认确实能挡住变化，这一点和插件按模块路径确认（D26）不同。
 
 ## 4. 通信与 API
 
@@ -787,13 +813,13 @@ birdie-plugin-claude/       # 独立仓库，社区插件（M4）
 | 阶段 | 内容 | 完成标准 |
 | --- | --- | --- |
 | M1 Daemon | `birdied`：推理面核心、**只支持 API Key 类 provider**、路由组、用量、管理 API v1（独立端口）、管理 header（多组）和 API Key 认证、运维子命令；`pkg/plugin` v0 独立模块（接口、Host、注册表）、`pkg/birdied.Main()`、`birdie-build` 构建工具；用一个私有的 Codex 插件原型校验 `pkg/plugin` 接口（不发布）；并行做一个桌面端技术验证原型（MyGo + Onevra，三个平台，见 [desktop-ui.md](desktop-ui.md) §6） | 手动配置 Agent 后能用；用 curl 加管理 header 能完成所有管理操作；`birdie-build` 能编进 Codex 插件原型，并完成新授权和一次对话；桌面端技术验证有明确结论 |
-| M2 桌面端 + 本地 | MyGo + Onevra 壳、`desktop/ui` 封装、主要页面、本地 Daemon 的安装和升级（端口冲突、`runtime.json`、管理 header 存钥匙串）、本地 Agent 管理（4 个 Agent）；Windows 和 Linux 实机检查 | 新用户只用桌面端就能完成安装、添加 provider、接入 Agent |
+| M2 桌面端 + 本地 | MyGo + Onevra 壳、`desktop/ui` 封装、主要页面、本地 Daemon 的安装和升级（端口冲突、`runtime.json`、管理 header 存钥匙串）、Agent 声明引擎（D37，§3.3）和本地 Agent 管理（4 个 Agent，都是内置声明）；Windows 和 Linux 实机检查。计划见 [m2/01-plan.md](m2/01-plan.md) | 新用户只用桌面端就能完成安装、添加 provider、接入 Agent；一份放进用户目录的第三方 Agent 声明，确认后能接入 |
 | M3 多实例 + Codex | 多个远端实例的管理、Agent 在实例间切换（先选实例再选模型，API Key 签发与吊销）、Docker 镜像和 Caddy 部署示例文档；`birdie-plugin-codex` 独立仓库：新授权（本地和远端，含粘贴回调地址和可选的设备码两种通用流程，D35）；`plugintest` 一致性测试；插件的确认、启用和各处安全提示（§2.5）；桌面端识别自定义构建、本地实例的构建向导（D31）；实例的代理认证和推理地址覆盖（D12）；`build/Dockerfile`（镜像和任意平台二进制两种产出） | 一个桌面端同时管理本地和两个以上远端实例；不同 Agent 分别使用不同实例的模型；Codex 账号在本地和远端都完成新授权并正常对话；官方产物 `go version -m` 中没有任何插件模块；自定义构建的插件在所有者确认前不提供服务，三种确认方式都可用；有 Docker 的机器上能用构建向导升级带插件的本地实例 |
 | M4 Claude 与扩展 | `birdie-plugin-claude`（订阅桥，先做设计评估，确定 `SessionAware`）、`pkg/plugin` 发 v1、Claude Code 运行时；本地会话解析等按需推进 | Claude 账号在本地和远端都能接入并完成带工具调用的多轮任务 |
 
 ## 9. 待决策事项
 
-已决：D1–D36（见 §0）。
+已决：D1–D37（见 §0）。
 
 仍待决策：
 
