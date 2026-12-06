@@ -130,8 +130,9 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
 	// 流式请求从收到到开始输出最多等 firstByteTimeout：到了就中止当前的尝试，不再换候选
 	ctx, cancel := context.WithCancelCause(r.Context())
 	defer cancel(nil)
-	if c.stream && g.FirstByteTimeout > 0 {
-		t := time.AfterFunc(g.FirstByteTimeout, func() {
+	fbt := g.firstByteTimeout()
+	if c.stream && fbt > 0 {
+		t := time.AfterFunc(fbt, func() {
 			if !c.committed.Load() {
 				cancel(errFirstByte)
 			}
@@ -263,7 +264,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
 	// 全部失败
 	switch {
 	case context.Cause(ctx) == errFirstByte:
-		e := &wire.Error{Status: 504, Type: wire.ErrTimeout, Message: "no reply started within " + g.FirstByteTimeout.String() + " (first byte timeout)"}
+		e := &wire.Error{Status: 504, Type: wire.ErrTimeout, Message: "no reply started within " + fbt.String() + " (first byte timeout)"}
 		fail(w, c.proto, e)
 		trace.Status, trace.Error = e.Status, e.Message
 	case r.Context().Err() != nil:

@@ -26,6 +26,7 @@ import (
 	"github.com/jorben/birdie/internal/daemon/outbound"
 	"github.com/jorben/birdie/internal/daemon/provider"
 	"github.com/jorben/birdie/internal/daemon/routing"
+	"github.com/jorben/birdie/internal/daemon/settings"
 	"github.com/jorben/birdie/internal/daemon/store"
 	"github.com/jorben/birdie/internal/daemon/usage"
 	pubapi "github.com/jorben/birdie/pkg/api"
@@ -96,6 +97,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	}
 	groups.ProviderExists = func(id string) bool { _, ok := providers.Get(id); return ok || plugins.Registered(id) }
 	groups.OnChange = func() { bus.Publish(pubapi.EventConfigChanged, pubapi.ConfigChanged{Resource: "groups"}) }
+	sets, err := settings.Load(dir.File(settings.File), cfg.FirstByteTimeout, log)
+	if err != nil {
+		return err
+	}
+	sets.OnChange = func() { bus.Publish(pubapi.EventConfigChanged, pubapi.ConfigChanged{Resource: "settings"}) }
 	providers.CanDelete = groups.CanDeleteProvider
 	providers.OnRename = groups.RenameProvider
 	catalogClient, err := outbound.Client("")
@@ -113,7 +119,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	router := routing.NewRouter(routing.LoadRests(dir.File("state", routing.RestsFile), log), routing.LoadAffinity(dir.File("state", routing.AffinityFile), log))
 	router.Traces.OnTrace = func(t pubapi.RouteTrace) { bus.Publish(pubapi.EventRoute, t) }
 	gw := gateway.New(a, providers, cat, ledger, router, log)
-	gw.FirstByteTimeout = cfg.FirstByteTimeout
+	gw.FirstByteTimeoutFunc = sets.FirstByteTimeout
 	gw.Plugins = plugins
 	gw.Groups = groups
 
@@ -146,13 +152,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 		Router:     router,
 		Plugins:    plugins,
 		Groups:     groups,
+		Settings:   sets,
 		Bus:        bus,
 		Log:        log,
 		InstanceID: inst.ID,
 		Info: func() pubapi.Info {
 			return pubapi.Info{
 				Version: bi.Version, APIVersion: pubapi.Version,
-				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage, pubapi.CapRouting, pubapi.CapPlugins, pubapi.CapAccounts, pubapi.CapGroups},
+				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage, pubapi.CapRouting, pubapi.CapPlugins, pubapi.CapAccounts, pubapi.CapGroups, pubapi.CapSettings},
 				InstanceID:   inst.ID, Hostname: hostname,
 				InferenceURL: InferenceURL(cfg.PublicURL, infAddr), InferenceListen: infAddr,
 				Build: bi.Build, Plugins: plugins.Builds(),
@@ -203,7 +210,8 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	// 后台任务：模型列表每 6 小时刷新，模型目录每天更新；Daemon 退出时停止
 	bgCtx, stopBG := context.WithCancel(context.Background())
 	var bg sync.WaitGroup
-	bg.Add(5)
+	bg.Add(6)
+	go func() { defer bg.Done(); ledger.RunRetention(bgCtx, sets.RetentionMonths) }()
 	go func() { defer bg.Done(); providers.Run(bgCtx) }()
 	go func() { defer bg.Done(); plugins.Run(bgCtx) }()
 	go func() { defer bg.Done(); router.Affinity.Run(bgCtx) }() // 退出时写完 affinity.json

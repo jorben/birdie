@@ -55,6 +55,8 @@ type Gateway struct {
 	Groups *group.Store
 	// FirstByteTimeout 是流式请求开始输出前的上限（§7.6），0 表示不限
 	FirstByteTimeout time.Duration
+	// FirstByteTimeoutFunc 不为 nil 时取代 FirstByteTimeout（实例级设置，改了立即生效）
+	FirstByteTimeoutFunc func() time.Duration
 	// Now 是时钟（测试用），nil 时用 time.Now
 	Now func() time.Time
 }
@@ -461,4 +463,11 @@ func (g *Gateway) pluginBlocked(name string) *wire.Error {
 		return &wire.Error{Status: 503, Type: wire.ErrOverloaded, Code: api.CodePluginError, Message: "plugin " + id + " failed to load; see the birdied log"}
 	}
 	return nil
+}
+
+func (g *Gateway) firstByteTimeout() time.Duration {
+	if g.FirstByteTimeoutFunc != nil {
+		return g.FirstByteTimeoutFunc()
+	}
+	return g.FirstByteTimeout
 }

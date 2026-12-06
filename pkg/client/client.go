@@ -496,3 +496,15 @@ func (c *Client) UpdateGroup(ctx context.Context, id string, spec api.GroupSpec)
 func (c *Client) DeleteGroup(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, api.Prefix+"/groups/"+url.PathEscape(id), nil, nil)
 }
+
+// Settings 读实例级设置。
+func (c *Client) Settings(ctx context.Context) (api.Settings, error) {
+	var out api.Settings
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/settings", nil, &out)
+}
+
+// UpdateSettings 整体替换实例级设置；s.Revision 必须是读到的值。
+func (c *Client) UpdateSettings(ctx context.Context, s api.Settings) (api.Settings, error) {
+	var out api.Settings
+	return out, c.do(ctx, http.MethodPut, api.Prefix+"/settings", s, &out)
+}

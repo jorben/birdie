@@ -210,3 +210,36 @@ func TestRecordsPaging(t *testing.T) {
 		t.Fatal("bad cursor accepted")
 	}
 }
+
+// 保留期：按 UTC 整月删账本文件和聚合，当月永远保留；0 表示一直保留。
+func TestPrune(t *testing.T) {
+	dir := t.TempDir()
+	l := open(t, dir)
+	l.Index(context.Background())
+	for _, ts := range []string{"2026-09-15T00:00:00Z", "2026-10-31T23:59:00Z", "2026-11-01T00:00:00Z", "2026-12-05T00:00:00Z"} {
+		l.Record(rec(ts, "m", "k", 1, 1, nil))
+	}
+	now, _ := time.Parse(time.RFC3339, "2026-12-06T08:00:00Z")
+	if c := Cutoff(now, 2); c.Format(time.RFC3339) != "2026-11-01T00:00:00Z" || !Cutoff(now, 0).IsZero() {
+		t.Fatalf("cutoff %v", c)
+	}
+	if removed, _ := l.Prune(now, 0); len(removed) != 0 {
+		t.Fatal("0 months pruned something")
+	}
+	removed, err := l.Prune(now, 2)
+	if err != nil || strings.Join(removed, ",") != "2026-09.jsonl,2026-10.jsonl" {
+		t.Fatalf("%v %v", removed, err)
+	}
+	sum, _ := l.Summary(time.Time{}, now.AddDate(1, 0, 0), nil, time.UTC)
+	if sum.Total.Requests != 2 {
+		t.Fatalf("aggregate kept %d", sum.Total.Requests)
+	}
+	// 当月的文件还能接着写
+	l.Record(rec("2026-12-06T07:00:00Z", "m", "k", 1, 1, nil))
+	if files, _ := filepath.Glob(filepath.Join(dir, "*.jsonl")); len(files) != 2 {
+		t.Fatalf("%v", files)
+	}
+	if removed, _ := l.Prune(now, 1); strings.Join(removed, ",") != "2026-11.jsonl" {
+		t.Fatalf("1 month: %v", removed)
+	}
+}

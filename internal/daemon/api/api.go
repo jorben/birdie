@@ -22,6 +22,7 @@ import (
 	"github.com/jorben/birdie/internal/daemon/group"
 	"github.com/jorben/birdie/internal/daemon/provider"
 	"github.com/jorben/birdie/internal/daemon/routing"
+	"github.com/jorben/birdie/internal/daemon/settings"
 	"github.com/jorben/birdie/internal/daemon/usage"
 	"github.com/jorben/birdie/pkg/api"
 )
@@ -41,6 +42,7 @@ type Server struct {
 	Router    *routing.Router
 	Plugins   *account.Manager // 插件宿主；纯净版里没有插件，仍然非 nil
 	Groups    *group.Store
+	Settings  *settings.Store
 	Bus       *events.Bus
 	Log       *slog.Logger
 	// Info 生成 GET /info 的响应（AdminGroup 由 handler 填）。
@@ -107,6 +109,8 @@ func (s *Server) AdminHandler() http.Handler {
 	route("GET "+p+"/groups/{id}", s.getGroup)
 	route("PUT "+p+"/groups/{id}", s.updateGroup)
 	route("DELETE "+p+"/groups/{id}", s.deleteGroup)
+	route("GET "+p+"/settings", s.getSettings)
+	route("PUT "+p+"/settings", s.putSettings)
 	route("GET "+p+"/plugins", s.listPlugins)
 	route("GET "+p+"/plugins/{id}", s.getPlugin)
 	route("PUT "+p+"/plugins/{id}", s.updatePlugin)

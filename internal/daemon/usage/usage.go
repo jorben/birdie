@@ -439,3 +439,74 @@ func readLines(path string) ([][]byte, error) {
 
 // Ready 报告聚合是否已经建好。
 func (l *Ledger) Ready() bool { return l.ready.Load() }
+
+// Cutoff 是保留 months 个月（含当月，按 UTC 月份）时最早保留的时刻；months 为 0 时为零值（一直保留）。
+func Cutoff(now time.Time, months int) time.Time {
+	if months <= 0 {
+		return time.Time{}
+	}
+	n := now.UTC()
+	return time.Date(n.Year(), n.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, 1-months, 0)
+}
+
+// Prune 删掉保留期以前的账本文件和聚合（用量保留月数，GET/PUT /settings）。账本按 UTC 月份分文件，
+// 所以按整月删。返回删掉的文件名。
+func (l *Ledger) Prune(now time.Time, months int) ([]string, error) {
+	cut := Cutoff(now, months)
+	if cut.IsZero() {
+		return nil, nil
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	files, err := l.files()
+	if err != nil {
+		return nil, err
+	}
+	var removed []string
+	for _, name := range files {
+		mt, _ := time.Parse("2006-01", strings.TrimSuffix(name, ".jsonl"))
+		if !mt.Before(cut) {
+			continue
+		}
+		if l.f != nil && l.month == mt.Format("2006-01") {
+			_ = l.f.Close()
+			l.f = nil
+		}
+		if err := os.Remove(filepath.Join(l.dir, name)); err != nil {
+			return removed, fmt.Errorf("usage: %w", err)
+		}
+		removed = append(removed, name)
+	}
+	edge := cut.Unix() / int64(bucket/time.Second)
+	l.aggMu.Lock()
+	for k := range l.agg {
+		if k.bucket < edge {
+			delete(l.agg, k)
+		}
+	}
+	l.aggMu.Unlock()
+	if len(removed) > 0 {
+		l.log.Info("usage ledger pruned", "kept from", cut.Format("2006-01"), "removed", strings.Join(removed, ", "))
+	}
+	return removed, nil
+}
+
+// RunRetention 在聚合建好之后按 months() 清理一次，之后每 6 小时一次，直到 ctx 结束。
+func (l *Ledger) RunRetention(ctx context.Context, months func() int) {
+	for {
+		if l.Ready() {
+			if _, err := l.Prune(time.Now(), months()); err != nil {
+				l.log.Warn("usage ledger not pruned", "err", err)
+			}
+		}
+		wait := 6 * time.Hour
+		if !l.Ready() {
+			wait = 5 * time.Second
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(wait):
+		}
+	}
+}
