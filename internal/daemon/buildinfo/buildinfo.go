@@ -46,6 +46,9 @@ func Read() Info {
 // moduleVersion 返回主仓库模块的版本：纯净版里它是 main module，自定义构建里它是依赖。
 func moduleVersion(bi *debug.BuildInfo) string {
 	if bi.Main.Path == MainModule {
+		if localReplace(bi.Main.Replace) {
+			return ""
+		}
 		if v := bi.Main.Version; v != "" && v != "(devel)" {
 			return v
 		}
@@ -53,8 +56,16 @@ func moduleVersion(bi *debug.BuildInfo) string {
 	}
 	for _, d := range bi.Deps {
 		if d.Path == MainModule {
+			if localReplace(d.Replace) {
+				return "" // replace 到本地目录（birdie-build --birdie <路径>）：不是哪个发布的版本
+			}
 			return d.Version
 		}
 	}
 	return ""
+}
+
+// localReplace 报告模块是否 replace 到了本地目录（版本是空的或 (devel)）。
+func localReplace(r *debug.Module) bool {
+	return r != nil && (r.Version == "" || r.Version == "(devel)")
 }

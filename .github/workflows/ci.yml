@@ -3,6 +3,8 @@ name: CI
 on:
   push:
     branches: [master]
+    # 主仓库的发版 tag（v0.4.0）；pkg/plugin 的 tag 是 pkg/plugin/v…，不匹配
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -92,3 +94,38 @@ jobs:
         env:
           GOWORK: "off"
         run: go build ./...
+
+  release-check:
+    # 发版检查（docs/m1/01-plan.md §9.4）：只在推主仓库的 tag 时运行。birdie-build 用的是模块代理上的
+    # 这个版本，和插件用户构建时一样；go.mod 里 require 的 pkg/plugin 必须是已经存在的 tag
+    name: release check
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, plugin-module]
+    runs-on: ubuntu-latest
+    env:
+      GOWORK: "off"
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: pkg/plugin is required at a released version
+        run: |
+          want="$(go list -m -f '{{.Version}}' github.com/jorben/birdie/pkg/plugin)"
+          case "$want" in
+            v0.0.0*|"") echo "go.mod requires github.com/jorben/birdie/pkg/plugin $want; tag pkg/plugin first (plan 9.4)"; exit 1;;
+          esac
+          git ls-remote --exit-code --tags origin "refs/tags/pkg/plugin/$want" >/dev/null || { echo "no tag pkg/plugin/$want"; exit 1; }
+          # test/fakeplugin require 了不存在的主 module v0.0.0（只在 go.work 里能解析），直接读它的 go.mod
+          fake="$(awk '$1=="github.com/jorben/birdie/pkg/plugin"{print $2}' test/fakeplugin/go.mod)"
+          [ "$fake" = "$want" ] || { echo "test/fakeplugin requires pkg/plugin $fake, the main module $want"; exit 1; }
+      - name: birdie-build builds this tag from the module proxy
+        run: |
+          go run ./cmd/birdie-build --birdie "$TAG" --out "$RUNNER_TEMP/birdied"
+          go version -m "$RUNNER_TEMP/birdied" | tee "$RUNNER_TEMP/m.txt"
+          grep -qP "^\tmod\tgithub.com/jorben/birdie\t\Q$TAG\E\t" "$RUNNER_TEMP/m.txt" || { echo "the build doesn't use $TAG"; exit 1; }
+          # 没有 Daemon 在运行时 version 的退出码是 2，只看本地这部分
+          "$RUNNER_TEMP/birdied" version > "$RUNNER_TEMP/v.txt" 2>&1 || true
+          grep -q "Version:     $TAG" "$RUNNER_TEMP/v.txt" || { cat "$RUNNER_TEMP/v.txt"; exit 1; }
