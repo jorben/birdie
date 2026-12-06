@@ -129,6 +129,7 @@ birdie/
 | `--cache-dir` | `BIRDIE_CACHE_DIR` | `<data-dir>/cache` | 模型目录缓存等可以重新下载的文件 |
 | `--control-socket` | `BIRDIE_CONTROL_SOCKET` | `<data-dir>/birdied.sock` | 本机控制 socket（§5.4）。Unix socket 路径有长度上限（macOS 104 字节、Linux 108 字节），自定义的 `--data-dir` 很长时用它换一个短路径；超长时启动报错并给出提示。数据目录所在的文件系统不支持 Unix socket 时也用它挪到本地路径（§4.3） |
 | `--public-url` | `BIRDIE_PUBLIC_URL` | 空，此时 `inferenceURL` 返回监听地址；监听的是通配地址（`0.0.0.0`、`[::]`）时为空 | architecture.md §4.1 |
+| `--catalog-url` | `BIRDIE_CATALOG_URL` | `https://models.dev/api.json` | 模型目录的地址，可以换成镜像；`off` 表示不联网更新，只用缓存和兜底快照（§6.3） |
 | `--admin-header` | `BIRDIE_ADMIN_HEADER` | 空 | 一组 `Name: value`，明文不落盘（§4.3） |
 | — | `BIRDIE_TRUSTED_PLUGINS` | 空 | `module@version ...`，版本可写 `*`（D26） |
 | `--log-level` | `BIRDIE_LOG_LEVEL` | `info` | `debug` / `info` / `warn` / `error` |
@@ -517,6 +518,7 @@ IR 的推理 `Part` 带一个不透明字段：来源（上游协议、provider�
 | | `POST /providers/{id}/models/refresh` | 立即从厂商拉取模型列表 |
 | 路由组 | `GET /groups`、`POST /groups`、`GET/PUT/DELETE /groups/{id}` | 自动发现组 `auto/*` 只读，出现在 `GET /groups` 里，带 `auto: true` |
 | 模型 | `GET /models` | §6.3 |
+| 模型目录 | `GET /catalog`、`POST /catalog/refresh` | 目录的来源（`bundled` / `cache` / `models.dev`）、规模、最近一次更新失败的原因；立即更新一次 |
 | 路由 | `GET /routes?limit=` | 最近的路由 trace，内存里保留最近 1,000 条 |
 | | `GET /rests`、`DELETE /rests/{key}` | 查看和清除冷却 |
 | | `GET /concurrency` | 进行中的请求数，桌面端升级本地 Daemon 时据此等空闲（D32） |
@@ -665,6 +667,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 - W9 的账本写入在 W5 之后就能开始，计价等 W8 完成后补上。
 - W10 的 `pkg/plugin` 接口和 `decl` 不依赖推理面，可以在 W3 之后提前写；接入路由要等 W6。
 - Codex 登录方式的核实（W12 的第一步）不依赖任何代码，可以随时做，越早越好。
+- W4、W8 已于 2026-12-06 完成，设计见 [../subsystems/providers-catalog.md](../subsystems/providers-catalog.md)。实现时的取舍：预设里的 Kimi、MiniMax、百炼用“区域”区分国内站和国际站，智谱、火山方舟用“套餐”区分按量和 Coding Plan；模型目录的兜底快照是精简过的 models.dev 数据（约 20 KB），不是手写的列表；加了 `--catalog-url` 和 `GET/POST /catalog`。
 - W1–W3 已于 2026-12-06 完成，设计见 [../subsystems/](../subsystems/)：`store.md`、`auth.md`、`daemon-server.md`。实现时的取舍：推理端口在 W5 之前已经先认证 API Key（无效 401、有效 404），W3 的“吊销后立即 401”验收靠它；参数错误的退出码定为 64。
 - W14 已于 2026-12-06 完成（接真实管理 API 的部分等 W3 后补），结论见 [02-desktop-spike.md](02-desktop-spike.md)：D5 保留。
 - W14 不依赖 Daemon 的代码：先用假数据做界面，W3 完成后接上真实的管理 API，它对 `pkg/client` 的反馈趁 `apiVersion` 还是 `0.x` 时合入（§8.4）。和 W0–W3 同时起步，越早越好：D4 和 D6 去掉了 Web UI 和 CLI，桌面端是唯一的界面，它做不出来就没有退路。
