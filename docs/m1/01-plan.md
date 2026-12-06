@@ -603,7 +603,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 
 `birdie-build` 生成的 `go.mod` 把主 module 当作普通依赖引用，而 Go 会忽略依赖模块里的 `replace`。所以主 module 发版时，`go.mod` 里 require 的 `pkg/plugin` 必须是真实存在的 tag，不能靠 `replace` 指向本地目录。
 
-- **开发时**：主 module 的 `go.mod` 可以 require `v0.0.0`，由仓库里的 `go.work`（`use . ./pkg/plugin`）解析到本地目录。开发期间脱离 `go.work` 编不过主 module，所以 CI 的这项检查只在推 `v*` tag 时运行（W10 起）。
+- **开发时**：主 module 的 `go.mod` 可以 require `v0.0.0`，由仓库里的 `go.work`（`use . ./pkg/plugin`）解析到本地目录。`pkg/plugin/v0.1.0` 已于 2026-12-06 打出，主 module 和 `test/fakeplugin` 都 require 它，CI 每次推送都检查脱离 `go.work` 能编译；`pkg/plugin` 的接口改了而没打新 tag 时，这项检查会失败。
 - **发版顺序**：`pkg/plugin` 有改动时，先打 `pkg/plugin/vX.Y.Z`；再把主 module 的 `go.mod` 改为 require 这个 tag；最后给主仓库打 `vA.B.C`。发版 CI 检查 `GOWORK=off go build ./...` 能通过，确认不依赖 `go.work`。
 - **本地联调**：`--birdie` 指向本地主仓库时，`birdie-build` 在生成的 `go.mod` 里同时 `replace` 主 module 和 `pkg/plugin`（`<主仓库>/pkg/plugin`）两个本地路径；插件用 `--with <module>=<本地路径>`。
 - **构建工具之前的插件测试**：W10 做插件宿主时 `birdie-build` 还没有，先在 `test/` 下放一个测试专用的 `main`，直接 import 假插件。
@@ -668,7 +668,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 - W9 的账本写入在 W5 之后就能开始，计价等 W8 完成后补上。
 - W10 的 `pkg/plugin` 接口和 `decl` 不依赖推理面，可以在 W3 之后提前写；接入路由要等 W6。
 - Codex 登录方式的核实（W12 的第一步）不依赖任何代码，可以随时做，越早越好。
-- W10 已于 2026-12-06 完成，设计见 [../subsystems/plugins.md](../subsystems/plugins.md)。实现时的取舍：`plugin.Info` 是 `decl.Info` 的别名（全部是界面可读的数据）；插件账号以“一个插件 = 一个 provider、一个账号 = 一个 key”的形式进入 W6 的路由，请求改调插件的 `Do`；插件的统一错误转成对应状态码的回复，交给普通的失败分类和冷却；账号的 `error` 状态不剔除候选，下次成功时自动恢复；插件账号的用量记 token 不计价；`paste` 的 `Finish` 也不随请求取消；测试插件放在独立 module `test/fakeplugin`（加进 `go.work`），它的 `cmd/birdied-fake` 就是 §9.4 说的测试专用 `main`。主 module 开始依赖 `pkg/plugin`（`require v0.0.0`，由 `go.work` 解析），CI 里“脱离 go.work 编译”改为只在推 tag 时运行（§9.4）。
+- W10 已于 2026-12-06 完成，设计见 [../subsystems/plugins.md](../subsystems/plugins.md)。实现时的取舍：`plugin.Info` 是 `decl.Info` 的别名（全部是界面可读的数据）；插件账号以“一个插件 = 一个 provider、一个账号 = 一个 key”的形式进入 W6 的路由，请求改调插件的 `Do`；插件的统一错误转成对应状态码的回复，交给普通的失败分类和冷却；账号的 `error` 状态不剔除候选，下次成功时自动恢复；插件账号的用量记 token 不计价；`paste` 的 `Finish` 也不随请求取消；测试插件放在独立 module `test/fakeplugin`（加进 `go.work`），它的 `cmd/birdied-fake` 就是 §9.4 说的测试专用 `main`。主 module 开始依赖 `pkg/plugin`，随后打了 `pkg/plugin/v0.1.0` 并改为 require 它（§9.4）。
 - W6（G4–G6）已于 2026-12-06 完成，设计见 [../subsystems/routing.md](../subsystems/routing.md)。实现时的取舍：5xx、过载、断流不立即冷却，同一请求换了 key 成功才记（都失败时一个都不记）；冷却中的 key 排到最后而不是剔除；`smart` 按进行中的请求数、最近的失败、首字耗时排序；`firstByteTimeout` 先做成启动参数 `--first-byte-timeout`；并发都满时在排第一的候选上排队，`queueWait` 没设时 30 秒；`count_tokens` 的估算保持 W5 的做法。
 - W5（G1–G3）和 W9 已于 2026-12-06 完成代码和自动化验收，设计见 [../subsystems/gateway.md](../subsystems/gateway.md)、[../subsystems/usage.md](../subsystems/usage.md)，验收笔记见 [06-gateway-acceptance.md](06-gateway-acceptance.md)。还缺用真实 Agent 和真实厂商 key 的验收（笔记里列了步骤）。实现时的取舍：不搬 magpie 的 gateway，按它的协议形状重写一套精简的 `wire`（IR + 四种协议）；推理状态封装成 `bd1.` 开头的串放进客户端协议的对应字段，Chat 客户端按工具调用 id 暂存；上游协议优先选和客户端相同的，否则按 Anthropic → Responses → Chat → Gemini；请求体不支持 zstd（返回 415）；`count_tokens` 在上游不支持时先给粗估算（G6 再改进）；账本暂不按保留期清理（等 `/settings`）。
 - W4、W8 已于 2026-12-06 完成，设计见 [../subsystems/providers-catalog.md](../subsystems/providers-catalog.md)。实现时的取舍：预设里的 Kimi、MiniMax、百炼用“区域”区分国内站和国际站，智谱、火山方舟用“套餐”区分按量和 Coding Plan；模型目录的兜底快照是精简过的 models.dev 数据（约 20 KB），不是手写的列表；加了 `--catalog-url` 和 `GET/POST /catalog`。

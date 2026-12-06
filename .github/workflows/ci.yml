@@ -3,7 +3,6 @@ name: CI
 on:
   push:
     branches: [master]
-    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -27,7 +26,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-          # 还没有第三方依赖（没有 go.sum），先不开模块缓存；引入依赖后改成 cache-dependency-path
+          # 除了自己的 pkg/plugin tag 没有第三方依赖，先不开模块缓存；引入依赖后改成 cache-dependency-path
           cache: false
       - name: gofmt
         if: runner.os == 'Linux'
@@ -88,10 +87,8 @@ jobs:
       - name: build birdied and birdie-build
         run: go build -trimpath -o out/ ./cmd/birdied ./cmd/birdie-build
       - name: build without go.work
-        # 发版时主 module 不能依赖 go.work（docs/m1/01-plan.md §9.4）。开发期间主 module require 的是
-        # pkg/plugin v0.0.0，由 go.work 解析，脱离 go.work 编不过；所以只在推 tag（发版）时检查：
-        # 先打 pkg/plugin 的 tag、改 go.mod，再打主仓库的 tag
-        if: startsWith(github.ref, 'refs/tags/')
+        # 主 module 不能依赖 go.work（docs/m1/01-plan.md §9.4）：go.mod 里 require 的 pkg/plugin 必须是
+        # 真实存在的 tag。pkg/plugin 改了接口而没打新 tag 时这一步会失败，提醒先打 tag 再改 go.mod
         env:
           GOWORK: "off"
         run: go build ./...

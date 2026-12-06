@@ -4,6 +4,8 @@
 
 ## `pkg/plugin` v0
 
+当前版本 `pkg/plugin/v0.1.0`（2026-12-06）。v0 阶段不承诺兼容；接口改了要先打新 tag，再改主 module 的 `go.mod`（[M1 计划](../m1/01-plan.md) §9.4）。
+
 按 architecture.md §2.4 的草案实现，下面只记和草案不同或草案没写的地方。
 
 - **`Info` 就是 `decl.Info`**（类型别名）。名称、说明、图标、主页、授权方式、设置项 schema 和协议都是纯数据，`pkg/api` 直接引用，桌面端不需要 import `pkg/plugin`。
