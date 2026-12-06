@@ -554,11 +554,12 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 
 按 architecture.md §2.4 的接口草案实现：`Factory`、`Register`、`Host`、`Plugin`、可选接口 `Quoter`，统一的错误类型（`ErrUnauthorized`、需要重新授权、额度用完、厂商拒绝）。`SessionAware` 在 M1 不定义。
 
-**授权**：`Finish(ctx, authID, input)` 的 `input` 在 `paste` 方式下是用户粘贴的原文，在 `device` 方式下为空（插件在 `Finish` 里轮询厂商，直到完成、超时或 ctx 取消）。`pkg/plugin` 提供辅助函数：从回调地址或纯授权码里取出 `code` 并校验 `state`；统一错误里加上“厂商暂不接受设备码”，桌面端据此提示改用 `paste`。
+**授权**：`Finish(ctx, authID, input)` 的 `input` 在 `paste` 方式下是用户粘贴的原文，在 `device` 方式下为空（插件在 `Finish` 里轮询厂商，直到完成、超时或 ctx 取消）。`pkg/plugin` 提供辅助函数：从回调地址或纯授权码里取出 `code` 并校验 `state`；地址里带 `iss`（RFC 9207，Codex 实测会带）时校验它等于插件声明的授权服务器，不等就拒绝，没带时不报错；统一错误里加上“厂商暂不接受设备码”，桌面端据此提示改用 `paste`。
 
 **账号标识**：`Credential` 除了插件自己的内容，还带两个标识（architecture.md §2.4）。
 
-- `Subject`：厂商一侧稳定的账号标识，插件在 `Finish` 里填写。宿主按（插件 id，`Subject`）识别账号：相同就更新原账号的凭证，设置和用量记录都保留，重新授权就是这样完成的；插件返回空的 `Subject` 时 `Finish` 按失败处理。
+- `Subject`：厂商一侧稳定的账号标识，插件在 `Finish` 里填写。宿主按（插件 id，`Subject`）识别账号：相同就更新原账号的凭证，设置和用量记录都保留，重新授权就是这样完成的；插件返回空的 `Subject` 时 `Finish` 按失败处理。Codex 原型用 `<chatgpt_account_id>/<chatgpt_user_id>`（[05-codex-signin-notes.md](05-codex-signin-notes.md) §3）。
+- `RefreshAfter`：插件建议的下次刷新时间，插件在 `Finish` 和 `Refresh` 里填写（Codex 取厂商返回的 `earliest_refresh_at`，实测是 access token 过期前 1 天）。宿主只在过了这个时间、或 `Do` 返回 `ErrUnauthorized` 时调用 `Refresh`，不在每次启动或每次请求时刷新；零值表示只在 401 时刷新。
 - `Account`：宿主分配的账号 id，由宿主填好再传给 `Refresh`、`Models`、`Do`，插件用它调用 `Host.Settings(account)` 和 `Host.Progress(account, …)`。
 
 **插件的协议**：`Info` 里声明插件收发哪种协议（`chat` / `responses` / `anthropic` / `gemini` 之一）。网关把请求渲染成这种协议的请求体交给 `Do`，`Do` 返回的 `*http.Response` 也按这种协议解析，所以插件账号和普通 provider 共用 §7 的协议转换。例如 Codex 插件声明 `responses`。插件协议和上面的账号标识，是 W10 最先要定下的两个接口点。
@@ -610,7 +611,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 - 从 magpie 源码（`provider/signin.go`、`codex_device_signin.go`，快照 `d953890`）已经确认的登录方式：
   - 浏览器登录：OAuth 授权码 + PKCE，授权地址 `https://auth.openai.com/oauth/authorize`，回调地址固定为 `http://localhost:1455/auth/callback`；用授权码换回 `id_token`、`access_token`、`refresh_token`。对应 `paste`。
   - 设备码登录：`/api/accounts/deviceauth/usercode` 取用户码，轮询 `/api/accounts/deviceauth/token` 拿到授权码和 verifier，再换 token；用户码 15 分钟有效。对应 `device`。厂商可能暂停这种方式。
-- 开工时还要实测的：client id 和 scope 是否仍与 magpie 一致、设备码当前是否可用、token 的有效期、refresh token 是否每次刷新都会轮换。结果写进 `docs/m1/` 下的一份笔记，作为 M3 正式插件的输入。
+- 开工时还要实测的：client id 和 scope 是否仍与 magpie 一致、设备码当前是否可用、token 的有效期、refresh token 是否每次刷新都会轮换。结果写进 `docs/m1/` 下的一份笔记，作为 M3 正式插件的输入。**已于 2026-12-06 实测**，见 [05-codex-signin-notes.md](05-codex-signin-notes.md)：参数全部仍然有效，设备码可用，access token 10 天，refresh token 每次轮换。
 - 参考 magpie 的 `provider/codex_*.go`、`provider/signin*.go`、`gateway/codex_*.go`，去掉读 `~/.codex/auth.json` 等所有读本机凭证的代码（D20）。
 - **目的是检验接口**：把原型实现过程中发现的 `pkg/plugin` 接口问题记下来，在 M1 结束前改进接口。
 

@@ -215,10 +215,11 @@ type Host interface {
 
 // Credential 由 Daemon 加密保管，每次调用时传给插件
 type Credential struct {
-    Account string // Daemon 分配的账号 id，由 Daemon 填写；插件用它调用 Host.Settings / Host.Progress
-    Subject string // 厂商一侧稳定的账号标识（如用户 id），插件在 Finish 里填写；Daemon 据此判断是不是同一个账号
-    Display string // 显示名（如邮箱）
-    Data    []byte // 插件自己定义的内容（token 等），Daemon 不解析
+    Account      string    // Daemon 分配的账号 id，由 Daemon 填写；插件用它调用 Host.Settings / Host.Progress
+    Subject      string    // 厂商一侧稳定的账号标识（如用户 id），插件在 Finish 里填写；Daemon 据此判断是不是同一个账号
+    Display      string    // 显示名（如邮箱）
+    Data         []byte    // 插件自己定义的内容（token 等），Daemon 不解析
+    RefreshAfter time.Time // 插件建议的下次刷新时间；Daemon 过了它或遇到 401 时才调用 Refresh，零值表示只在 401 时刷新
 }
 
 type Plugin interface {
