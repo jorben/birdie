@@ -41,6 +41,8 @@ provider 有和客户端相同的协议就**原样转发**；否则按 Anthropic
 
 改过的请求体会重新编码，字段按名字排序。内容不变，所以不影响厂商按 token 前缀算的 prompt cache。Anthropic 协议还会转发客户端的 `anthropic-version` 和 `anthropic-beta`。
 
+客户端要流式、而上游回复的 `Content-Type` 不是 `text/event-stream` 时（ChatGPT 的 Codex 后端就不带），看回复的第一个非空白字节：不是 `{` 或 `[` 就当作 SSE，原样转发和转换都照此处理。
+
 回复原样写回客户端，流式时逐字节转发（上游的注释和心跳也照转），同时从中读出用量。上游的错误码和错误体原样返回。
 
 ## 转换
