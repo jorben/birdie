@@ -129,7 +129,7 @@ birdie/
 | `--cache-dir` | `BIRDIE_CACHE_DIR` | `<data-dir>/cache` | 模型目录缓存等可以重新下载的文件 |
 | `--control-socket` | `BIRDIE_CONTROL_SOCKET` | `<data-dir>/birdied.sock` | 本机控制 socket（§5.4）。Unix socket 路径有长度上限（macOS 104 字节、Linux 108 字节），自定义的 `--data-dir` 很长时用它换一个短路径；超长时启动报错并给出提示。数据目录所在的文件系统不支持 Unix socket 时也用它挪到本地路径（§4.3） |
 | `--public-url` | `BIRDIE_PUBLIC_URL` | 空，此时 `inferenceURL` 返回监听地址；监听的是通配地址（`0.0.0.0`、`[::]`）时为空 | architecture.md §4.1 |
-| `--first-byte-timeout` | `BIRDIE_FIRST_BYTE_TIMEOUT` | `55s` | 流式请求开始输出前的上限（§7.6），`0` 表示不限；`/settings` 做出来之前先用启动参数 |
+| `--first-byte-timeout` | `BIRDIE_FIRST_BYTE_TIMEOUT` | `55s` | 流式请求开始输出前的上限（§7.6），`0` 表示不限；`PUT /settings` 设置过之后以设置为准 |
 | `--catalog-url` | `BIRDIE_CATALOG_URL` | `https://models.dev/api.json` | 模型目录的地址，可以换成镜像；`off` 表示不联网更新，只用缓存和兜底快照（§6.3） |
 | `--admin-header` | `BIRDIE_ADMIN_HEADER` | 空 | 一组 `Name: value`，明文不落盘（§4.3） |
 | — | `BIRDIE_TRUSTED_PLUGINS` | 空 | `module@version ...`，版本可写 `*`（D26） |
@@ -533,7 +533,7 @@ IR 的推理 `Part` 带一个不透明字段：来源（上游协议、provider�
 | | `DELETE /accounts/authorize/{authId}` | 取消授权流程 |
 | | `PUT /accounts/{id}/settings` | 按插件声明的 schema 校验 |
 | | `DELETE /accounts/{id}` | |
-| 设置 | `GET /settings`、`PUT /settings` | 实例级设置，M1 只有少数几项（用量保留月数、`firstByteTimeout` 等） |
+| 设置 | `GET /settings`、`PUT /settings` | 实例级设置，M1 只有两项：`firstByteTimeout`、`usageRetentionMonths`；`PUT` 带 `revision`（[../subsystems/settings.md](../subsystems/settings.md)） |
 
 ### 8.3 SSE 事件
 
@@ -668,6 +668,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 - W9 的账本写入在 W5 之后就能开始，计价等 W8 完成后补上。
 - W10 的 `pkg/plugin` 接口和 `decl` 不依赖推理面，可以在 W3 之后提前写；接入路由要等 W6。
 - Codex 登录方式的核实（W12 的第一步）不依赖任何代码，可以随时做，越早越好。
+- W13 已于 2026-12-06 完成，验收结果见 [08-acceptance.md](08-acceptance.md)：完成标准第 2、3、4 条通过，第 1 条还缺真实 Agent 的验收。W13 补上了没有工作包认领的 `/settings`（`firstByteTimeout`、用量保留月数，见 [../subsystems/settings.md](../subsystems/settings.md)），e2e 加了全流程和 SIGTERM 时进行中的推理流，新增 curl 走查脚本 `test/manual/curl-walkthrough.sh`。
 - W12 已于 2026-12-06 完成，结果见 [07-codex-prototype.md](07-codex-prototype.md)：原型在本机的独立仓库 `~/Documents/Codespace/birdie-plugin-codex`（私有仓库 github.com/jorben/birdie-plugin-codex，不发布），`birdie-build` 编进后用浏览器授权（paste）完成了一次新授权和流式、非流式、跨协议的对话，M1 完成标准第 3 条通过。设备码没走通（账号要在安全设置里开启设备代码登录）。实测发现 Codex 后端的流式回复不带 `text/event-stream`，网关改为在类型不明时按开头判断；`pkg/plugin` 的接口问题清单在笔记 §3，改动留给 v0.2。
 - W11 已于 2026-12-06 完成，设计见 [../subsystems/build.md](../subsystems/build.md)。实现时的取舍：生成的 `go.mod` / `go.sum` / `main.go` 留在 `<out>.build/`（不直接写进输出目录，免得把当前目录变成 Go module）；“插件不依赖主 module”按包的 import 图检查（模块之间的 require 不会把代码编进来），另外检查最小版本选择没有把 `--birdie` 换成插件 require 的更新版本；没有 `--with` 时直接编 `cmd/birdied`，得到和官方一样的纯净版；`build/Dockerfile` 和 `build/VERSION` 留到 M3（Docker 镜像在 M3，而且要等主仓库打出第一个 tag）；发版检查是 CI 里推 `v*` tag 时运行的 `release check`。
 - W7 已于 2026-12-06 完成，设计见 [../subsystems/groups.md](../subsystems/groups.md)。实现时的取舍：组的成员是 `<provider 或插件>/<model>[:<effort>]`、`auto/<model>` 或 `group/<id>`（嵌套最多 8 层，保存时拒绝环）；组的候选是所有成员的所有 key，策略、亲和、冷却、并发都复用 W6 的链路，亲和额外记下回答的成员；`auto/<model>` 按 provider 的顺序用 `order`；API Key 不允许组名时只留下它允许的成员；provider 被组引用时不能删除，改名时成员跟着改；没有迁移 magpie 的规则、分类器、`Match` 模式和 `Former`。

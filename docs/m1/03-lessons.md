@@ -66,8 +66,8 @@
 
 从上面推出来、计划里还没有写明的几条，开工到对应工作包时落实：
 
-1. **W2**：`auth` 的测试加“`admin-headers` / `keys.json` 读不出来时管理面和推理面一律拒绝”，不是放行。
-2. **W3**：`/healthz` 在所有状态文件加载完、两个端口都在监听之后才返回 200，e2e 只等它。
+1. **W2**：`auth` 的测试加“`admin-headers` / `keys.json` 读不出来时管理面和推理面一律拒绝”，不是放行。（已落实：读不出来时 Daemon 拒绝启动，`TestUnreadableFilesFailClosed`。）
+2. **W3**：`/healthz` 在所有状态文件加载完、两个端口都在监听之后才返回 200，e2e 只等它。（已落实：`server.Run` 先加载全部状态、三个监听都成功才开始服务。）
 3. **W5**：模型限制的测试覆盖每一种写法（规范名、未列出的模型、裸名、`auto/`、`group/` 的成员、`count_tokens`、`countTokens`）。（已落实：`TestKeyModelLimitEveryForm`；`auto/`、`group/` 等 W7。）
 4. **W5**：§7.5 的 golden 比较忽略 SSE 注释和 ping；矩阵里放一个 MB 级的回复。（已落实：`TestLargeReplyWithComments`；矩阵的假上游流里带 `ping` 事件。）
 5. **W6**：失败分类只在确认失败后才读回复体；“同一请求换账号也失败”不记账号冷却。（已落实：5xx、过载、断流推迟到请求结束再定，`TestServerErrorsRestOnlyWhenAnotherKeyWorks`。）

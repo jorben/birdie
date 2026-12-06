@@ -1,0 +1,19 @@
+# 子系统设计文档
+
+M1（Daemon）各部分的实际设计，和 [M1 计划](../m1/01-plan.md) 不同的地方都写在对应文档里。
+
+| 文档 | 内容 | 代码 |
+| --- | --- | --- |
+| [store.md](store.md) | 数据目录、原子写、读失败时的回退、`secret.key` 和凭证加密 | `internal/daemon/store`、`internal/x/atomicfile` |
+| [auth.md](auth.md) | 管理 header（多组）、推理面 API Key | `internal/daemon/auth` |
+| [daemon-server.md](daemon-server.md) | 两个端口和控制 socket、启动和优雅退出、运维子命令、`/info`、`/events` | `internal/daemon/server`、`api`、`control`、`pkg/birdied` |
+| [providers-catalog.md](providers-catalog.md) | provider、预设、模型列表、测试连接、出站代理、models.dev 模型目录 | `internal/daemon/provider`、`catalog`、`outbound`、`models` |
+| [gateway.md](gateway.md) | 推理面路由、模型名解析、四种协议的转换、推理状态的往返 | `internal/daemon/gateway`、`wire` |
+| [routing.md](routing.md) | 候选、回退、冷却、亲和、并发、心跳、首字节前的等待上限、路由 trace | `internal/daemon/routing`、`gateway/route.go` |
+| [groups.md](groups.md) | 路由组和自动发现组 `auto/<model>` | `internal/daemon/group` |
+| [usage.md](usage.md) | 用量账本、汇总、保留期 | `internal/daemon/usage` |
+| [settings.md](settings.md) | 实例级设置 | `internal/daemon/settings` |
+| [plugins.md](plugins.md) | `pkg/plugin` v0 接口和插件宿主 | `pkg/plugin`、`internal/daemon/account` |
+| [build.md](build.md) | `birdie-build` 和发版检查 | `cmd/birdie-build` |
+
+测试的分布见 [M1 计划](../m1/01-plan.md) §10；M1 的验收结果见 [../m1/08-acceptance.md](../m1/08-acceptance.md)。
