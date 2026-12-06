@@ -38,7 +38,7 @@
 
 ## `GET /api/v1/models`
 
-启用的 provider 里启用的模型，`id` 是客户端请求时写的 `<provider>/<model>`，带目录元数据（`known` 表示目录里有），价格已乘上 provider 的 `priceRate`。插件账号的模型也在其中（`kind: plugin`，不带价格，见 [plugins.md](plugins.md)）；路由组和 `auto/<model>` 是 W7。
+启用的 provider 里启用的模型，`id` 是客户端请求时写的 `<provider>/<model>`，带目录元数据（`known` 表示目录里有），价格已乘上 provider 的 `priceRate`。插件账号的模型也在其中（`kind: plugin`，不带价格，见 [plugins.md](plugins.md)）；路由组和自动发现组也在其中（`kind: group` / `auto`，见 [groups.md](groups.md)）。
 
 ## 测试
 

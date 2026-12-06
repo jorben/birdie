@@ -1,6 +1,6 @@
 # 子系统：推理面与协议转换
 
-> 代码：`internal/daemon/gateway`（HTTP、模型名解析、转发）、`internal/daemon/wire`（IR 与四种协议的转换）。依据：[M1 计划](../m1/01-plan.md) §7。候选、回退、冷却、亲和、并发、心跳、首字节前的等待上限见 [routing.md](routing.md)；路由组和 `auto/` 是 W7。
+> 代码：`internal/daemon/gateway`（HTTP、模型名解析、转发）、`internal/daemon/wire`（IR 与四种协议的转换）。依据：[M1 计划](../m1/01-plan.md) §7。候选、回退、冷却、亲和、并发、心跳、首字节前的等待上限见 [routing.md](routing.md)；路由组和 `auto/<model>` 见 [groups.md](groups.md)。
 
 ## 路由
 
@@ -15,12 +15,15 @@
 
 顺序：
 
-1. 列表里完全相同的（`<provider>/<model>` 或裸名）；
-2. 带推理档位后缀（`:none` / `:low` / `:medium` / `:high` / `:off`）时，拆掉后缀再做第 1 步；
-3. 第一个 `/` 之前是 provider id：`/` 之后原样发给上游，即使不在列表里；手动禁用的模型、停用的 provider 返回 404；
-4. 都不是：404 `model_not_found`。
+1. `group/<id>`：路由组，成员按顺序展开（[groups.md](groups.md)）；
+2. `auto/<model>`：所有启用的 provider 里列表中有这个模型的；
+3. 列表里完全相同的 `<provider>/<model>`；
+4. 裸名：只有一个 provider 提供时就是它，两个以上提供时等同 `auto/<model>`；
+5. 带推理档位后缀（`:none` / `:low` / `:medium` / `:high` / `:off`）时，拆掉后缀再做第 3、4 步；
+6. 第一个 `/` 之前是 provider id：`/` 之后原样发给上游，即使不在列表里；手动禁用的模型、停用的 provider 返回 404；
+7. 都不是：404 `model_not_found`。
 
-裸名有多个 provider 提供时，现在取顺序上的第一个；W7 起等同 `auto/<model>`。key 的模型限制按解析后的规范名检查，`count_tokens` 和 Gemini 的 `countTokens` 也检查。
+key 的模型限制先按规范名检查（`<provider>/<model>`、`group/<id>`、`auto/<model>`），不允许时只留下 key 允许的成员；`count_tokens` 和 Gemini 的 `countTokens` 也检查。
 
 ## 选上游协议
 

@@ -1,12 +1,13 @@
 # 子系统：路由（候选、回退、冷却、亲和、并发）
 
-> 代码：`internal/daemon/routing`（状态），`internal/daemon/gateway/route.go`（主循环）、`forward.go`（一次尝试）、`pulse.go`（心跳）。依据：[M1 计划](../m1/01-plan.md) §7.3、§7.4 G4–G6、§7.6、§7.7。路由组和 `auto/<model>` 是 W7。
+> 代码：`internal/daemon/routing`（状态），`internal/daemon/gateway/route.go`（主循环）、`forward.go`（一次尝试）、`pulse.go`（心跳）。依据：[M1 计划](../m1/01-plan.md) §7.3、§7.4 G4–G6、§7.6、§7.7。路由组和 `auto/<model>` 见 [groups.md](groups.md)：它们的候选是所有成员的所有 key，走下面同一条链路。
 
 ## 主循环
 
 ```
-解析模型名 → 准备上游请求体（各候选共用）
- → 候选：provider 的每个可用 key（本地模型没有 key 时一个空候选）
+解析模型名：一个或多个目标（路由组、auto/<model> 的成员）
+ → 候选：每个目标的每个可用 key（本地模型没有 key 时一个空候选）
+ → 上游请求体：每个目标第一次用到时准备一次，之后复用
  → 排序：策略 → 亲和的 key 提到最前（它没在冷却时）→ 冷却中的排到最后
  → 依次尝试：
      先找有空位的候选；都满时在排第一的上排队（最多 queueWait）
@@ -62,7 +63,7 @@
 
 **亲和的键**是调用方 key 的 id 加会话标识，不同调用方之间不共享。
 
-**记录**：成功后记下回答的 key。保留 24 小时、最多 1 万条，改动后最多 30 秒写一次 `state/affinity.json`，退出时写完。
+**记录**：成功后记下回答的 key 和成员（`<provider>/<model>`），路由组里同一个对话粘在同一个成员上。保留 24 小时、最多 1 万条，改动后最多 30 秒写一次 `state/affinity.json`，退出时写完。
 
 **效果**：亲和的 key 没在冷却时排在最前，trace 里记 `affinity: kept`。所以同一个对话即使在 `rotate` 下也粘在同一个 key 上。
 
