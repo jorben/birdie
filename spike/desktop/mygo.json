@@ -1,8 +1,0 @@
-{
-  "name": "birdie spike",
-  "identifier": "io.github.jorben.birdie.spike",
-  "version": "0.0.1",
-  "linux": {
-    "webview": false
-  }
-}

@@ -9,11 +9,12 @@ import (
 	"log/slog"
 	"net"
 	"net/url"
-	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/jorben/birdie/internal/x/appdirs"
 )
 
 // 默认监听地址。端口特意不用 magpie 的 3425（architecture.md §2）。
@@ -167,24 +168,10 @@ func (c *Config) FinishServe() error {
 }
 
 // DefaultDataDir：macOS / Linux 是 $XDG_CONFIG_HOME/birdie，未设置时 ~/.config/birdie；
-// Windows 是 %APPDATA%\birdie。
+// Windows 是 %APPDATA%\birdie。规则在 internal/x/appdirs，和桌面端的目录放在一起，
+// 由那里的测试保证两边不重叠（docs/m2/01-plan.md §4.3）。
 func DefaultDataDir(getenv Getenv) string {
-	if runtime.GOOS == "windows" {
-		if a := getenv("APPDATA"); a != "" {
-			return filepath.Join(a, "birdie")
-		}
-	}
-	if x := getenv("XDG_CONFIG_HOME"); x != "" && filepath.IsAbs(x) {
-		return filepath.Join(x, "birdie")
-	}
-	home := getenv("HOME")
-	if home == "" {
-		home, _ = os.UserHomeDir()
-	}
-	if home == "" {
-		return ""
-	}
-	return filepath.Join(home, ".config", "birdie")
+	return appdirs.Daemon(runtime.GOOS, appdirs.Getenv(getenv), false)
 }
 
 // maxSocketPath 是 Unix socket 路径的最大长度（不含结尾的 NUL）。
