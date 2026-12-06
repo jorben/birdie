@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -78,15 +79,22 @@ func brokenBin(t *testing.T, dir string) string {
 	return out
 }
 
+// localSeq 让同一个测试进程里的服务名各不相同。
+var localSeq atomic.Int64
+
 func newLocal(t *testing.T, bundled string) *Local {
 	t.Helper()
 	data := testdaemon.ShortDir(t)
 	bin := t.TempDir()
-	name := fmt.Sprintf("io.github.jorben.birdie.test%d.daemon", time.Now().UnixNano()%1e9)
+	// 服务名和端口不能只靠时间：Windows 上连续两次 time.Now() 可能一样，两个服务就成了同一个任务
+	// （TestTwoServicesSideBySide 在 CI 上因此失败过），加一个计数
+	n := localSeq.Add(1)
+	stamp := time.Now().UnixNano()
+	name := fmt.Sprintf("io.github.jorben.birdie.test%d-%d.daemon", stamp%1e9, n)
 	l := &Local{
 		Manager: NewManager(realHome, filepath.Join(bin, "service.log")),
 		Service: name, DataDir: data, BinDir: bin, Bundled: bundled,
-		Listen: 41525 + int(time.Now().UnixNano()%400)*2, ShutdownTimeout: 20 * time.Second,
+		Listen: 41525 + int((stamp/1e3+n*37)%400)*2, ShutdownTimeout: 20 * time.Second,
 	}
 	l.AdminListen = l.Listen + 1
 	t.Cleanup(func() {
@@ -289,7 +297,7 @@ func TestTwoServicesSideBySide(t *testing.T) {
 	}
 	wg.Wait()
 	if errs[0] != nil || errs[1] != nil {
-		t.Fatalf("install: %v / %v", errs[0], errs[1])
+		t.Fatalf("install: %v / %v", notReady(errs[0]), notReady(errs[1]))
 	}
 	sa, sb := a.Probe(ctx), b.Probe(ctx)
 	if !sa.Running || !sb.Running || sa.Version.InstanceID == sb.Version.InstanceID || sa.AdminListen == sb.AdminListen {
@@ -367,4 +375,13 @@ func TestFreePortsAndTail(t *testing.T) {
 	if Tail(filepath.Join(t.TempDir(), "none"), 3) != "" {
 		t.Fatal("tail of a missing file")
 	}
+}
+
+// notReady 把 NotReadyError 的日志末尾也带上，CI 上失败时能看到 Daemon 自己说了什么。
+func notReady(err error) string {
+	var nr *NotReadyError
+	if errors.As(err, &nr) {
+		return fmt.Sprintf("%v\n--- log tail:\n%s", err, nr.LogTail)
+	}
+	return fmt.Sprint(err)
 }
