@@ -25,6 +25,7 @@ type keyedVendor struct {
 	mu      sync.Mutex
 	behave  map[string]string
 	used    []string // 依次用到的 key 名字
+	models  []string // 依次收到的模型（和 used 对应）
 	release chan struct{}
 	srv     *httptest.Server
 }
@@ -76,11 +77,13 @@ func (v *keyedVendor) serve(w http.ResponseWriter, r *http.Request) {
 	}
 	name := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer sk-")
 	var req struct {
-		Stream bool `json:"stream"`
+		Stream bool   `json:"stream"`
+		Model  string `json:"model"`
 	}
 	json.NewDecoder(r.Body).Decode(&req)
 	v.mu.Lock()
 	v.used = append(v.used, name)
+	v.models = append(v.models, req.Model)
 	b := v.behave[name]
 	release := v.release
 	v.mu.Unlock()
@@ -536,4 +539,10 @@ func TestRequestBodyStall(t *testing.T) {
 	if resp.StatusCode != 408 || !strings.Contains(string(b), "stopped arriving") {
 		t.Fatalf("%d %s", resp.StatusCode, b)
 	}
+}
+
+func (v *keyedVendor) usedModels() []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	return append([]string(nil), v.models...)
 }

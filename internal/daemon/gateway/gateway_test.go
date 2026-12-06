@@ -45,24 +45,42 @@ func TestResolve(t *testing.T) {
 		{"ollama/odd:low", "ollama", "odd:low", "", 0},   // 完全匹配优先于档位后缀
 		{"deepseek/deepseek-v4-pro:high", "deepseek", "deepseek-v4-pro", "high", 0},
 		{"deepseek/deepseek-v4-pro:off", "deepseek", "deepseek-v4-pro", "none", 0},
-		{"deepseek-v4-pro", "deepseek", "deepseek-v4-pro", "", 0}, // 裸名：多个提供时取第一个（W7 起等同 auto）
-		{"only-here", "second", "only-here", "", 0},               // 裸名：只有一个提供
+		{"only-here", "second", "only-here", "", 0}, // 裸名：只有一个提供
 		{"only-here:low", "second", "only-here", "low", 0},
 		{"nobody-has-this", "", "", "", 404},
 		{"off/m", "", "", "", 404},
 		{"m", "", "", "", 404}, // 停用的 provider 不参与裸名查找
 	}
 	for _, c := range cases {
-		r, e := resolve(ps, c.name)
+		res, e := resolve(ps, nil, c.name)
 		if c.status != 0 {
 			if e == nil || e.Status != c.status {
-				t.Errorf("%s: want %d, got %+v %v", c.name, c.status, r, e)
+				t.Errorf("%s: want %d, got %+v %v", c.name, c.status, res, e)
 			}
 			continue
 		}
-		if e != nil || r.p.ID != c.provider || r.model != c.model || r.effort != c.effort || r.canonical != c.provider+"/"+c.model {
+		if e != nil || len(res.targets) != 1 || res.kind != kindProvider {
+			t.Errorf("%s: got %+v %v", c.name, res, e)
+			continue
+		}
+		r := res.targets[0]
+		if r.p.ID != c.provider || r.model != c.model || r.effort != c.effort || r.canonical != c.provider+"/"+c.model || res.name != r.canonical {
 			t.Errorf("%s: got %+v %v", c.name, r, e)
 		}
+	}
+	// 裸名有多个 provider 提供：等同 auto/<model>，按 provider 的顺序
+	for _, name := range []string{"deepseek-v4-pro", "auto/deepseek-v4-pro", "deepseek-v4-pro:high"} {
+		res, e := resolve(ps, nil, name)
+		if e != nil || res.kind != kindAuto || res.name != "auto/deepseek-v4-pro" || len(res.targets) != 2 ||
+			res.targets[0].p.ID != "deepseek" || res.targets[1].p.ID != "second" {
+			t.Errorf("%s: %+v %v", name, res, e)
+		}
+	}
+	if res, _ := resolve(ps, nil, "deepseek-v4-pro:high"); res.targets[0].effort != "high" {
+		t.Errorf("auto effort %+v", res.targets)
+	}
+	if _, e := resolve(ps, nil, "auto/nobody-has-this"); e == nil || e.Status != 404 {
+		t.Errorf("auto unknown: %v", e)
 	}
 }
 

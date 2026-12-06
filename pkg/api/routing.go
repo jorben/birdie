@@ -13,6 +13,8 @@ type RouteAttempt struct {
 	Provider string `json:"provider"`
 	KeyID    string `json:"keyId,omitempty"`
 	KeyName  string `json:"keyName,omitempty"`
+	// Model 是这次尝试的目标（<provider>/<model>）：路由组、auto/<model> 有多个
+	Model string `json:"model,omitempty"`
 	// Resting：尝试时它在冷却中（冷却中的候选排在最后，其他都失败时仍会尝试）
 	Resting bool `json:"resting,omitempty"`
 	// QueuedMs：并发满了，排队等了多久

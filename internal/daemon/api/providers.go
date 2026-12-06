@@ -83,7 +83,7 @@ func (s *Server) deleteProvider(w http.ResponseWriter, r *http.Request, c caller
 	id := r.PathValue("id")
 	if err := s.Providers.Delete(id); err != nil {
 		if !errors.Is(err, provider.ErrNotFound) && s.Providers.CanDelete != nil {
-			// CanDelete 拒绝（W7 起：被路由组引用）
+			// CanDelete 拒绝：被路由组引用
 			writeError(w, http.StatusConflict, api.CodeInUse, err.Error())
 			return
 		}
@@ -121,7 +121,8 @@ func (s *Server) refreshProviderModels(w http.ResponseWriter, r *http.Request, c
 }
 
 func (s *Server) listModels(w http.ResponseWriter, r *http.Request, c caller) {
-	writeJSON(w, http.StatusOK, models.List(append(s.Providers.List(), s.Plugins.Providers()...), s.Catalog))
+	ps := s.allProviders()
+	writeJSON(w, http.StatusOK, models.WithGroups(models.List(ps, s.Catalog), ps, s.Groups.List(), s.Catalog))
 }
 
 func (s *Server) catalogStatus(w http.ResponseWriter, r *http.Request, c caller) {

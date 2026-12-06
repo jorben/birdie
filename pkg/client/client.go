@@ -467,3 +467,32 @@ func (c *Client) SetAccountSettings(ctx context.Context, id string, s api.Accoun
 func (c *Client) DeleteAccount(ctx context.Context, id string) error {
 	return c.do(ctx, http.MethodDelete, api.Prefix+"/accounts/"+url.PathEscape(id), nil, nil)
 }
+
+// Groups 列出路由组，包括只读的自动发现组（Auto 为 true）。
+func (c *Client) Groups(ctx context.Context) ([]api.Group, error) {
+	var out []api.Group
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/groups", nil, &out)
+}
+
+// Group 读一个路由组。
+func (c *Client) Group(ctx context.Context, id string) (api.Group, error) {
+	var out api.Group
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/groups/"+url.PathEscape(id), nil, &out)
+}
+
+// CreateGroup 新建路由组。
+func (c *Client) CreateGroup(ctx context.Context, spec api.GroupSpec) (api.Group, error) {
+	var out api.Group
+	return out, c.do(ctx, http.MethodPost, api.Prefix+"/groups", spec, &out)
+}
+
+// UpdateGroup 修改路由组；spec.Revision 必须是读到的值。spec.ID 不同时改名。
+func (c *Client) UpdateGroup(ctx context.Context, id string, spec api.GroupSpec) (api.Group, error) {
+	var out api.Group
+	return out, c.do(ctx, http.MethodPut, api.Prefix+"/groups/"+url.PathEscape(id), spec, &out)
+}
+
+// DeleteGroup 删除路由组；被别的组引用时返回 in_use。
+func (c *Client) DeleteGroup(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, api.Prefix+"/groups/"+url.PathEscape(id), nil, nil)
+}

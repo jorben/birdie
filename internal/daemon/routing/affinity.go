@@ -88,6 +88,7 @@ func openingHash(body []byte) string {
 type Pin struct {
 	Provider string    `json:"provider"`
 	KeyID    string    `json:"keyId"`
+	Model    string    `json:"model,omitempty"` // 回答的成员（<provider>/<model>）
 	At       time.Time `json:"at"`
 }
 
@@ -149,13 +150,13 @@ func (a *Affinity) Get(caller, session string) (Pin, bool) {
 }
 
 // Set 记下对话由哪个候选回答了。
-func (a *Affinity) Set(caller, session, provider, keyID string) {
+func (a *Affinity) Set(caller, session, provider, keyID, model string) {
 	if session == "" {
 		return
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	a.m[affinityKey(caller, session)] = Pin{Provider: provider, KeyID: keyID, At: a.now().UTC()}
+	a.m[affinityKey(caller, session)] = Pin{Provider: provider, KeyID: keyID, Model: model, At: a.now().UTC()}
 	a.dirty = true
 	if len(a.m) > affinityMax {
 		a.evict()

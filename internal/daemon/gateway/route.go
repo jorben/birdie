@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -48,16 +50,23 @@ type prepared struct {
 	notes  []string
 }
 
-// candidates 是 provider 的每个可用 key 一个候选；本地模型没有 key 时一个空 key 的候选。
-func candidates(p *provider.Provider) []routing.Cand {
+// candidates 是每个目标的每个可用 key 一个候选（目标按顺序，key 按 provider 里的顺序）；本地模型
+// 没有 key 时一个空 key 的候选。
+func candidates(targets []route) []routing.Cand {
 	var out []routing.Cand
-	for i, k := range p.Keys {
-		if k.Usable() {
-			out = append(out, routing.Cand{Key: routing.CandKey(p.ID, k.ID), Provider: p.ID, KeyID: k.ID, KeyName: k.Name, Index: i})
+	for ti, t := range targets {
+		p := t.p
+		n := 0
+		for _, k := range p.Keys {
+			if k.Usable() {
+				out = append(out, routing.Cand{Key: routing.CandKey(p.ID, k.ID), Provider: p.ID, KeyID: k.ID, KeyName: k.Name,
+					Index: len(out), Target: ti, Model: t.canonical})
+				n++
+			}
 		}
-	}
-	if len(out) == 0 && len(p.Keys) == 0 && p.Plugin == "" {
-		out = append(out, routing.Cand{Key: routing.CandKey(p.ID, ""), Provider: p.ID})
+		if n == 0 && len(p.Keys) == 0 && p.Plugin == "" {
+			out = append(out, routing.Cand{Key: routing.CandKey(p.ID, ""), Provider: p.ID, Index: len(out), Target: ti, Model: t.canonical})
+		}
 	}
 	return out
 }
@@ -78,22 +87,45 @@ func queueWait(p *provider.Provider) time.Duration {
 	return routing.DefaultQueueWait
 }
 
+// noCandidates 是一个可用的 key 都没有时的错误。
+func noCandidates(res resolution) *wire.Error {
+	msg := "no member of " + res.name + " has a usable key or account"
+	if res.kind == kindProvider {
+		p := res.targets[0].p
+		msg = "provider " + p.ID + " has no usable key (all disabled or undecryptable)"
+		if p.Plugin != "" {
+			msg = "plugin " + p.ID + " has no ready account; authorize one (POST /api/v1/accounts/authorize)"
+		}
+	}
+	return &wire.Error{Status: 503, Type: wire.ErrOverloaded, Message: msg}
+}
+
 // serve 是一个推理请求的主链路（§7.3）：排候选 → 依次尝试（并发满时排队）→ 记冷却、亲和、trace。
+// 路由组和 auto/<model> 的候选是所有成员的所有 key，策略作用在它们全体上；每个成员的上游请求体
+// 按需准备一次（不同成员的上游协议可能不同）。
 func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
 	c.start = g.now()
 	c.routeID = "rt_" + randomID()
 	if !g.prepare(w, c) {
 		return
 	}
-	pr, e := g.prepareBody(c)
-	if e != nil {
-		fail(w, c.proto, e)
-		return
-	}
-	p := c.rt.p
+	res := c.res
 	trace := api.RouteTrace{RouteID: c.routeID, T: c.start.UTC(), CallerKeyID: c.key.ID, CallerKeyName: c.key.Name,
-		Protocol: string(c.proto), UpstreamProtocol: string(c.up), Stream: c.stream, Requested: c.requested,
-		Model: c.rt.canonical, Routing: p.Routing, Attempts: []api.RouteAttempt{}, Notes: pr.notes}
+		Protocol: string(c.proto), Stream: c.stream, Requested: c.requested,
+		Model: res.name, Routing: res.routing, Attempts: []api.RouteAttempt{}}
+	if len(res.notes) > 0 {
+		trace.Notes = append(trace.Notes, "members skipped: "+strings.Join(res.notes, "; "))
+	}
+	// 单个目标时先准备请求体：请求本身的问题（JSON 不对等）在尝试之前就报出来
+	prepared := map[int]*prepared{}
+	if len(res.targets) == 1 {
+		pr, e := g.prepareBody(c)
+		if e != nil {
+			fail(w, c.proto, e)
+			return
+		}
+		prepared[0] = pr
+	}
 
 	// 流式请求从收到到开始输出最多等 firstByteTimeout：到了就中止当前的尝试，不再换候选
 	ctx, cancel := context.WithCancelCause(r.Context())
@@ -107,13 +139,9 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
 		defer t.Stop()
 	}
 
-	cands := candidates(p)
+	cands := candidates(res.targets)
 	if len(cands) == 0 {
-		msg := "provider " + p.ID + " has no usable key (all disabled or undecryptable)"
-		if p.Plugin != "" {
-			msg = "plugin " + p.ID + " has no ready account; authorize one (POST /api/v1/accounts/authorize)"
-		}
-		fail(w, c.proto, &wire.Error{Status: 503, Type: wire.ErrOverloaded, Message: msg})
+		fail(w, c.proto, noCandidates(res))
 		return
 	}
 	session := routing.SessionID(r.Header, c.body)
@@ -121,7 +149,7 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
 	if pin, ok := g.Router.Affinity.Get(c.key.ID, session); ok {
 		pinp = &pin
 	}
-	ordered, kept := g.Router.Plan(p.ID, p.Routing, cands, pinp)
+	ordered, kept := g.Router.Plan(res.pool, res.routing, cands, pinp)
 	if kept {
 		trace.Affinity = "kept"
 	}
@@ -132,28 +160,36 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
 	}
 	var deferred []deferredFail
 	var last *outcome
+	bad := map[int]bool{}   // 请求体准备不了的目标
+	noted := map[int]bool{} // 降级说明已经写进 trace 的目标
 	remaining := ordered
 	for len(remaining) > 0 {
+		remaining = slices.DeleteFunc(remaining, func(cd routing.Cand) bool { return bad[cd.Target] })
+		if len(remaining) == 0 {
+			break
+		}
 		// 先找有空位的候选；都满时在排第一的那个上排队
 		idx, release := -1, func() {}
 		for i, cand := range remaining {
-			if rel, ok := g.Router.Limiter.TryAcquire(cand.Key, p.MaxConcurrency); ok {
+			if rel, ok := g.Router.Limiter.TryAcquire(cand.Key, res.targets[cand.Target].p.MaxConcurrency); ok {
 				idx, release = i, rel
 				break
 			}
 		}
 		var queued time.Duration
 		if idx < 0 {
+			first := remaining[0]
+			fp := res.targets[first.Target].p
 			qs := g.now()
-			rel, err := g.Router.Limiter.Acquire(ctx, remaining[0].Key, p.MaxConcurrency, p.QueueLimit, queueWait(p))
+			rel, err := g.Router.Limiter.Acquire(ctx, first.Key, fp.MaxConcurrency, fp.QueueLimit, queueWait(fp))
 			queued = g.now().Sub(qs)
 			if err != nil {
 				if ctx.Err() == nil {
 					o := failed(routing.Failure{Why: routing.WhyBusy, Status: 429},
-						&wire.Error{Status: 429, Type: wire.ErrRateLimit, Message: "every key of provider " + p.ID + " is at its concurrency limit; retry shortly"})
+						&wire.Error{Status: 429, Type: wire.ErrRateLimit, Message: "every key of " + res.name + " is at its concurrency limit; retry shortly"})
 					last = &o
-					trace.Attempts = append(trace.Attempts, api.RouteAttempt{Provider: p.ID, KeyID: remaining[0].KeyID, KeyName: remaining[0].KeyName,
-						QueuedMs: queued.Milliseconds(), Status: 429, Why: routing.WhyBusy})
+					trace.Attempts = append(trace.Attempts, api.RouteAttempt{Provider: fp.ID, KeyID: first.KeyID, KeyName: first.KeyName,
+						Model: first.Model, QueuedMs: queued.Milliseconds(), Status: 429, Why: routing.WhyBusy})
 				}
 				break
 			}
@@ -161,18 +197,39 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
 		}
 		cand := remaining[idx]
 		remaining = append(remaining[:idx:idx], remaining[idx+1:]...)
+		c.use(res.targets[cand.Target])
+		p := c.rt.p
+		pr, ok := prepared[cand.Target]
+		if !ok {
+			var e *wire.Error
+			if pr, e = g.prepareBody(c); e != nil {
+				// 这个成员接不了这个请求（例如 previous_response_id 要原样转发到 Responses 上游）：跳过它
+				release()
+				bad[cand.Target] = true
+				o := failed(routing.Failure{Why: routing.WhyInvalid, Status: e.Status, Message: e.Message}, e)
+				last = &o
+				trace.Attempts = append(trace.Attempts, api.RouteAttempt{Provider: p.ID, Model: cand.Model, Status: e.Status, Why: routing.WhyInvalid, Error: e.Message})
+				continue
+			}
+			prepared[cand.Target] = pr
+		}
+		if !noted[cand.Target] {
+			noted[cand.Target] = true
+			trace.Notes = append(trace.Notes, pr.notes...)
+		}
+		trace.UpstreamProtocol = string(c.up)
 		c.pkey = keyOf(p, cand.KeyID)
 		as := g.now()
 		o := g.attempt(ctx, w, r, c, pr)
 		release()
-		att := api.RouteAttempt{Provider: p.ID, KeyID: cand.KeyID, KeyName: cand.KeyName, Resting: cand.Resting,
+		att := api.RouteAttempt{Provider: p.ID, KeyID: cand.KeyID, KeyName: cand.KeyName, Model: cand.Model, Resting: cand.Resting,
 			QueuedMs: queued.Milliseconds(), LatencyMs: g.now().Sub(as).Milliseconds()}
 		if o.ok {
 			att.Status = http.StatusOK
 			trace.Attempts = append(trace.Attempts, att)
 			g.Router.Rests.Clear(cand.Key)
 			g.Router.Done(cand.Key, true, o.ttft)
-			g.Router.Affinity.Set(c.key.ID, session, p.ID, cand.KeyID)
+			g.Router.Affinity.Set(c.key.ID, session, p.ID, cand.KeyID, cand.Model)
 			// 先失败的候选在这个请求里换了 key 就成功了：是它们自己的问题，记冷却
 			for _, d := range deferred {
 				g.Router.Rests.Fail(d.cand.Key, d.cand.Provider, d.cand.KeyID, d.f)

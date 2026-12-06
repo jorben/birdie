@@ -17,7 +17,8 @@ import (
 // allowedModels 是调用方 key 允许使用的模型（§7.1：推理面的 /v1/models 只列这些，只列规范名）。
 func (g *Gateway) allowedModels(k auth.Key) []api.Model {
 	var out []api.Model
-	for _, m := range models.List(g.allProviders(), g.Catalog) {
+	ps := g.allProviders()
+	for _, m := range models.WithGroups(models.List(ps, g.Catalog), ps, g.groupList(), g.Catalog) {
 		if k.Allows(m.ID) {
 			out = append(out, m)
 		}

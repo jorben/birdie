@@ -22,6 +22,7 @@ import (
 	"github.com/jorben/birdie/internal/daemon/control"
 	"github.com/jorben/birdie/internal/daemon/events"
 	"github.com/jorben/birdie/internal/daemon/gateway"
+	"github.com/jorben/birdie/internal/daemon/group"
 	"github.com/jorben/birdie/internal/daemon/outbound"
 	"github.com/jorben/birdie/internal/daemon/provider"
 	"github.com/jorben/birdie/internal/daemon/routing"
@@ -89,6 +90,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	}
 	defer plugins.Close()
 	providers.Reserved = plugins.Registered
+	groups, err := group.Load(dir.File(group.File), log)
+	if err != nil {
+		return err
+	}
+	groups.ProviderExists = func(id string) bool { _, ok := providers.Get(id); return ok || plugins.Registered(id) }
+	groups.OnChange = func() { bus.Publish(pubapi.EventConfigChanged, pubapi.ConfigChanged{Resource: "groups"}) }
+	providers.CanDelete = groups.CanDeleteProvider
+	providers.OnRename = groups.RenameProvider
 	catalogClient, err := outbound.Client("")
 	if err != nil {
 		return err
@@ -106,6 +115,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	gw := gateway.New(a, providers, cat, ledger, router, log)
 	gw.FirstByteTimeout = cfg.FirstByteTimeout
 	gw.Plugins = plugins
+	gw.Groups = groups
 
 	// 三个监听全部成功才开始服务，所以 /healthz 能答话时所有状态都已加载
 	ctlLn, err := control.Listen(cfg.ControlSocket)
@@ -135,13 +145,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 		Usage:      ledger,
 		Router:     router,
 		Plugins:    plugins,
+		Groups:     groups,
 		Bus:        bus,
 		Log:        log,
 		InstanceID: inst.ID,
 		Info: func() pubapi.Info {
 			return pubapi.Info{
 				Version: bi.Version, APIVersion: pubapi.Version,
-				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage, pubapi.CapRouting, pubapi.CapPlugins, pubapi.CapAccounts},
+				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage, pubapi.CapRouting, pubapi.CapPlugins, pubapi.CapAccounts, pubapi.CapGroups},
 				InstanceID:   inst.ID, Hostname: hostname,
 				InferenceURL: InferenceURL(cfg.PublicURL, infAddr), InferenceListen: infAddr,
 				Build: bi.Build, Plugins: plugins.Builds(),

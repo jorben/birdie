@@ -44,8 +44,10 @@ type Store struct {
 	OnChange func()
 	// Reserved 报告 id 是否被别的东西占用（编进来的插件 id，account.Manager.Registered），可以为 nil。
 	Reserved func(id string) bool
-	// CanDelete 在删除前检查（W7 起检查路由组引用），可以为 nil。
+	// CanDelete 在删除前检查（路由组引用了它时拒绝），可以为 nil。
 	CanDelete func(id string) error
+	// OnRename 在改名写盘之后调用（路由组的成员跟着改），可以为 nil。
+	OnRename func(old, new string)
 }
 
 // Load 读 providers.json（不存在时为空）。key 解不开时标为 undecryptable，原密文保留，
@@ -203,6 +205,9 @@ func (s *Store) Update(ctx context.Context, id string, spec api.ProviderSpec) (*
 	uid := p.UID
 	s.mu.Unlock()
 	s.changed()
+	if spec.ID != id && s.OnRename != nil {
+		s.OnRename(id, spec.ID)
+	}
 	s.log.Info("provider updated", "provider", spec.ID, "revision", p.Revision)
 	if refetch {
 		return s.refreshNow(ctx, uid)

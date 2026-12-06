@@ -2,7 +2,7 @@
 // 然后原样转发（客户端和上游同一种协议）或经 wire 转换后转发，记用量。
 //
 // 候选、回退、冷却、亲和、并发和排队、心跳、首字节前的等待上限见 route.go 和 internal/daemon/routing
-// （§7.4 G4–G6）；路由组和 auto/<model> 是 W7。
+// （§7.4 G4–G6）；路由组和 auto/<model> 的解析见 resolve.go。
 package gateway
 
 import (
@@ -15,12 +15,14 @@ import (
 	"log/slog"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/jorben/birdie/internal/daemon/account"
 	"github.com/jorben/birdie/internal/daemon/auth"
 	"github.com/jorben/birdie/internal/daemon/catalog"
+	"github.com/jorben/birdie/internal/daemon/group"
 	"github.com/jorben/birdie/internal/daemon/provider"
 	"github.com/jorben/birdie/internal/daemon/routing"
 	"github.com/jorben/birdie/internal/daemon/store"
@@ -49,6 +51,8 @@ type Gateway struct {
 	Router *routing.Router
 	// Plugins 是插件宿主：插件账号作为候选进入同一条链路（docs/m1/01-plan.md §9.2），可以为 nil
 	Plugins *account.Manager
+	// Groups 是路由组，可以为 nil
+	Groups *group.Store
 	// FirstByteTimeout 是流式请求开始输出前的上限（§7.6），0 表示不限
 	FirstByteTimeout time.Duration
 	// Now 是时钟（测试用），nil 时用 time.Now
@@ -163,7 +167,8 @@ type call struct {
 	body      []byte
 	requested string // 客户端写的模型名
 	stream    bool
-	rt        route
+	res       resolution // 模型名解析的结果
+	rt        route      // 这次尝试的目标
 	pkey      provider.Key
 	start     time.Time
 	ttft      time.Duration
@@ -251,25 +256,50 @@ func (g *Gateway) prepare(w http.ResponseWriter, c *call) bool {
 		fail(w, c.proto, e)
 		return false
 	}
-	rt, e := resolve(g.allProviders(), c.requested)
+	res, e := resolve(g.allProviders(), g.groupList(), c.requested)
 	if e != nil {
 		fail(w, c.proto, e)
 		return false
 	}
-	if !c.key.Allows(rt.canonical) {
-		fail(w, c.proto, &wire.Error{Status: 403, Type: wire.ErrPermission, Message: "this API key may not use " + rt.canonical})
+	// API Key 的模型限制（§5.2）：允许规范名（group/<id>、auto/<model>）就是全部成员；否则只留下允许的成员
+	if !c.key.Allows(res.name) {
+		var kept []route
+		for _, t := range res.targets {
+			if c.key.Allows(t.canonical) {
+				kept = append(kept, t)
+			}
+		}
+		if len(kept) == 0 {
+			fail(w, c.proto, &wire.Error{Status: 403, Type: wire.ErrPermission, Message: "this API key may not use " + res.name})
+			return false
+		}
+		res.targets = kept
+	}
+	// 没有端点的目标（不该出现）去掉
+	res.targets = slices.DeleteFunc(res.targets, func(t route) bool { return upstreamProto(t.p, c.proto) == "" })
+	if len(res.targets) == 0 {
+		fail(w, c.proto, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: res.name + " has no endpoint"})
 		return false
 	}
-	c.rt = rt
-	c.up = upstreamProto(rt.p, c.proto)
-	if c.up == "" {
-		fail(w, c.proto, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: "provider " + rt.p.ID + " has no endpoint"})
-		return false
-	}
-	if keys := rt.p.UsableKeys(); len(keys) > 0 {
+	c.res = res
+	c.use(res.targets[0])
+	if keys := c.rt.p.UsableKeys(); len(keys) > 0 {
 		c.pkey = keys[0] // count_tokens 用；推理请求在 serve 里按候选换
 	}
 	return true
+}
+
+// use 把 t 设为这次尝试的目标。
+func (c *call) use(t route) {
+	c.rt, c.up = t, upstreamProto(t.p, c.proto)
+}
+
+// groupList 是全部路由组（没有组存储时为空）。
+func (g *Gateway) groupList() []*group.Group {
+	if g.Groups == nil {
+		return nil
+	}
+	return g.Groups.List()
 }
 
 // newUpstream 造发给上游的请求：provider 的自定义 header、认证、Anthropic 的版本头。

@@ -22,8 +22,11 @@ type Cand struct {
 	Provider string
 	KeyID    string
 	KeyName  string
-	Index    int // 在 provider 的 key 列表里的位置
+	Index    int // 在候选列表里的位置（smart 都相同时按它）
 	Resting  bool
+	// Target 是第几个目标（路由组的成员）；Model 是这个目标的规范名，亲和按它粘住同一个成员
+	Target int
+	Model  string
 }
 
 // CandKey 是候选的键。
@@ -99,7 +102,7 @@ func (r *Router) Plan(provider, routing string, cands []Cand, pin *Pin) (out []C
 	}
 	if pin != nil {
 		for i, c := range out {
-			if c.KeyID == pin.KeyID && c.Provider == pin.Provider && !c.Resting {
+			if c.KeyID == pin.KeyID && c.Provider == pin.Provider && (pin.Model == "" || pin.Model == c.Model) && !c.Resting {
 				out = append([]Cand{c}, append(out[:i:i], out[i+1:]...)...)
 				kept = true
 				break
