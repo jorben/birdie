@@ -40,7 +40,11 @@ jobs:
           $dir = Join-Path $env:LOCALAPPDATA 'Programs\birdie'
           $data = Join-Path $env:APPDATA 'birdie-desktop'
           New-Item -ItemType Directory -Force $data | Out-Null
-          function Version { (& (Join-Path $dir 'bin\birdied.exe') version 2>&1 | Out-String) -replace '(?s).*Version:\s+(\S+).*', '$1' }
+          # birdied version 的输出里还有 "API version"、"Go version"：只认行首的 "Version:"
+          function Version {
+            $out = & (Join-Path $dir 'bin\birdied.exe') version 2>&1 | Out-String
+            if ($out -cmatch '(?m)^\s*Version:\s+(\S+)') { $Matches[1] } else { $out }
+          }
           function Run($seconds) {
             $p = Start-Process (Join-Path $dir 'birdie.exe') -PassThru
             Start-Sleep -Seconds $seconds
