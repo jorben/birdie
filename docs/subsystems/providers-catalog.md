@@ -6,7 +6,7 @@
 
 字段见 `pkg/api.Provider`。要点：
 
-- **id**：`[a-z0-9-]{1,32}`，不能是 `group`、`auto`，也不能和插件 id 相同（`Store.Reserved`，W10 接上）。改名用 `PUT` 带新的 `id`；内部还有一个不变的 `uid`，后台刷新按它找回 provider，改名期间的刷新不会落到别的 provider 上。
+- **id**：`[a-z0-9-]{1,32}`，不能是 `group`、`auto`，也不能和插件 id 相同（`Store.Reserved`，由插件宿主提供，见 [plugins.md](plugins.md)）。改名用 `PUT` 带新的 `id`；内部还有一个不变的 `uid`，后台刷新按它找回 provider，改名期间的刷新不会落到别的 provider 上。
 - **端点**：每种协议一个 base URL，拼接规则：`chat` + `/chat/completions`，`responses` + `/responses`，`anthropic` + `/v1/messages`，`gemini` + `/models/<模型>:generateContent`。W5 的转发按同样的规则拼。
 - **key**：`enc:v1:` 加密存储（`secret.key`）。响应里只有末尾 4 位。`PUT` 按 id 对应：不带 secret 的保留原值，带了才覆盖；新 key 没有 id，必须带 secret；请求里没有出现的删除。解不开的 key（`secret.key` 换过）标为 `undecryptable`，原密文保留，重新填写时才覆盖；Daemon 照常启动。
 - **代理**：空表示跟随环境变量（`HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`，这两个都没有时读 `ALL_PROXY`），`direct` 表示不走代理，或者一个 `http://`、`https://`、`socks5://` 地址。地址里有密码时整段加密存储，响应里密码显示为 `***`；`PUT` 原样带回这个打了码的值表示不变。
@@ -38,7 +38,7 @@
 
 ## `GET /api/v1/models`
 
-启用的 provider 里启用的模型，`id` 是客户端请求时写的 `<provider>/<model>`，带目录元数据（`known` 表示目录里有），价格已乘上 provider 的 `priceRate`。路由组、`auto/<model>`（W7）和插件账号的模型（W10）以后加进来。
+启用的 provider 里启用的模型，`id` 是客户端请求时写的 `<provider>/<model>`，带目录元数据（`known` 表示目录里有），价格已乘上 provider 的 `priceRate`。插件账号的模型也在其中（`kind: plugin`，不带价格，见 [plugins.md](plugins.md)）；路由组和 `auto/<model>` 是 W7。
 
 ## 测试
 
