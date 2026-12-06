@@ -125,6 +125,9 @@ func TestRoutesPage(t *testing.T) {
 	w.waitFor("empty", func() bool { return w.contains("还没有请求") })
 	w.infer(key.Secret, "up/fast")
 	w.waitFor("a live trace", func() bool { return w.contains("up/fast") && w.contains("200") })
+	if w.contains("up/up/fast") {
+		t.Fatal("the answering attempt shows the provider twice")
+	}
 	w.shot("routes-zh-Hans")
 	for _, a := range w.tt.AccessAll() {
 		if strings.HasPrefix(a.Name, "详情 ") {
@@ -133,6 +136,9 @@ func TestRoutesPage(t *testing.T) {
 		}
 	}
 	w.has("up/fast 的路由", "chat")
+	if w.contains("up/up/fast") {
+		t.Fatal("the attempt in the detail shows the provider twice")
+	}
 	w.shot("routes-detail-zh-Hans")
 }
 

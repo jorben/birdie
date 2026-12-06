@@ -107,7 +107,7 @@ func (p *routesPage) view(c *ui.Context, m locales.Messages, b Backend) {
 				dui.Mono(c, t.Requested)
 			case 2:
 				if a := answered(t); a != nil {
-					dui.Text(c, a.Provider+"/"+a.Model)
+					dui.Text(c, attemptTarget(*a))
 				} else {
 					dui.Muted(c, "—")
 				}
@@ -141,7 +141,7 @@ func (p *routesPage) view(c *ui.Context, m locales.Messages, b Backend) {
 				a := t.Attempts[r]
 				switch col {
 				case 0:
-					dui.Mono(c, a.Provider+"/"+a.Model+" ("+a.KeyName+")")
+					dui.Mono(c, attemptTarget(a)+" ("+a.KeyName+")")
 				case 1:
 					if a.Resting {
 						dui.Badge(c, m.RoutesResting(), dui.Warn)
@@ -165,6 +165,14 @@ func (p *routesPage) view(c *ui.Context, m locales.Messages, b Backend) {
 			p.selected = ""
 		}
 	}
+}
+
+// attemptTarget 是一次尝试的目标：Model 已经是 <provider>/<model>，旧记录没有时退回 provider。
+func attemptTarget(a api.RouteAttempt) string {
+	if a.Model != "" {
+		return a.Model
+	}
+	return a.Provider
 }
 
 // answered 是回答了这个请求的那次尝试（最后一次成功的）。
