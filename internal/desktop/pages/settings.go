@@ -164,6 +164,9 @@ func (s *Shell) settings(c *ui.Context, m locales.Messages) {
 		if s.Dev {
 			dui.Muted(c, m.AboutDevBuild())
 		}
+		if s.OnCheckUpdates != nil && dui.Button(c, "check-updates", m.AboutCheckUpdates(), dui.Secondary, false) {
+			s.OnCheckUpdates()
+		}
 		if p.info.have {
 			in := p.info.data
 			dui.Text(c, m.AboutDaemon(in.Version, in.APIVersion, in.Build))

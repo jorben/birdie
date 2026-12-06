@@ -80,6 +80,7 @@ func Run() int {
 		logger.Warn("prefs unreadable, using defaults", "err", err)
 	}
 	mygo.Theme.SetSource(themeSource(a.prefs.theme()))
+	useUpdater(a.prefs.Prereleases)
 	if registered, err := dui.EnsureCJKFont(); err != nil {
 		logger.Error("register the fallback CJK font", "err", err)
 	} else if registered {
@@ -154,7 +155,8 @@ func (a *app) ready() {
 				a.log.Warn("open at login", "err", err)
 			}
 		},
-		Prereleases: a.prefs.Prereleases,
+		Prereleases:    a.prefs.Prereleases,
+		OnCheckUpdates: checkForUpdates(),
 		OnPrereleases: func(on bool) {
 			a.prefs.Prereleases = on
 			a.savePrefs()
@@ -239,15 +241,19 @@ func (a *app) trayMenu() *mygo.Menu {
 			status = m.TrayDaemonStopped()
 		}
 	}
-	return mygo.NewMenu([]*mygo.MenuItem{
+	items := []*mygo.MenuItem{
 		// 本地 Daemon 的状态（§W10）：只是显示
 		{Label: status, Disabled: true},
 		mygo.Separator(),
 		{Label: m.TrayOpen(a.id.Name), Click: func(*mygo.MenuItem, *mygo.Window) { a.showWindow() }},
-		mygo.Separator(),
+	}
+	if u := updateMenuItem(); u != nil {
+		items = append(items, u)
+	}
+	items = append(items, mygo.Separator(),
 		// 退出桌面端不影响本地 Daemon：它是用户级服务（§11 第 9 条）
-		{Label: m.TrayQuit(a.id.Name), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }},
-	})
+		&mygo.MenuItem{Label: m.TrayQuit(a.id.Name), Click: func(*mygo.MenuItem, *mygo.Window) { mygo.App.Quit() }})
+	return mygo.NewMenu(items)
 }
 
 func (a *app) updateTrayMenu() {

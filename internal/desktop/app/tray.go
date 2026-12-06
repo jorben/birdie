@@ -2,10 +2,11 @@ package app
 
 import (
 	"bytes"
-	"image"
 	"image/color"
 	"image/png"
 	"strings"
+
+	"github.com/jorben/birdie/internal/desktop/ui"
 )
 
 // parseHasOwner 读 NameHasOwner 的回答：gdbus 输出 "(true,)"，dbus-send 输出 "boolean true"。
@@ -20,24 +21,9 @@ func parseHasOwner(out string) bool {
 func closeHides(hasTray, quitting bool) bool { return hasTray && !quitting }
 
 // trayIcon 是托盘图标：32×32 的模板图（黑色加透明），macOS 按菜单栏着色，Windows 的深色任务栏
-// 和偏好深色的 Linux 桌面上 MyGo 把它画成白色。图形是小写的 b；正式的图标随 W11 的应用图标一起做。
+// 和偏好深色的 Linux 桌面上 MyGo 把它画成白色。图形和应用图标是同一只鸟（ui.Mark）。
 func trayIcon() []byte {
-	img := image.NewNRGBA(image.Rect(0, 0, 32, 32))
-	ink := color.NRGBA{A: 255}
-	for y := 0; y < 32; y++ {
-		for x := 0; x < 32; x++ {
-			// 竖笔
-			stem := x >= 8 && x < 12 && y >= 4 && y < 28
-			// 碗：圆环，圆心 (17, 20)，内外半径 4.5、8.5，只取竖笔右边
-			dx, dy := float64(x)+0.5-17, float64(y)+0.5-20
-			d := dx*dx + dy*dy
-			bowl := x >= 10 && d >= 4.5*4.5 && d <= 8.5*8.5
-			if stem || bowl {
-				img.SetNRGBA(x, y, ink)
-			}
-		}
-	}
 	var b bytes.Buffer
-	_ = png.Encode(&b, img) // 写进内存不会失败
+	_ = png.Encode(&b, ui.Mark(32, color.Black)) // 写进内存不会失败
 	return b.Bytes()
 }

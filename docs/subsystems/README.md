@@ -20,6 +20,7 @@ M1（Daemon）各部分的实际设计，和 [M1 计划](../m1/01-plan.md) 不�
 | [daemonctl.md](daemonctl.md) | 本地 Daemon：用户级服务（launchd、systemd、任务计划）、安装、探测、升级和回滚、卸载、出站代理 | `internal/desktop/daemonctl`、`proc` |
 | [agents.md](agents.md) | Agent 声明（D37）和引擎：路径限制、读写、试写差异；接入、换模型、漂移、断开、同步；stash 和 applied | `pkg/agentdecl`、`internal/desktop/agentdecl`、`localhost` |
 | [pages.md](pages.md) | 页面：数据加载和刷新、错误和冲突、离线；Providers、模型、路由组、路由、用量、API Key、设备、设置 | `internal/desktop/pages`、`ui/widgets.go`、`test/desktop` |
+| [release.md](release.md) | 安装包和里面的 `birdied`、图标、Windows 卸载钩子、自动更新和预发布版本、发版 workflow、每次推送的打包检查 | `mygo.config.ts`、`scripts/`、`packaging/`、`.github/workflows/release.yml`、`app/updates.go` |
 | [desktop-shell.md](desktop-shell.md) | 桌面端外壳：正式版和 dev 构建、目录、单实例、托盘、`desktop/ui`、文案、兜底字体、界面刷新的延迟 | `internal/desktop/app`、`ui`、`pages`、`locales`、`internal/x/appdirs` |
 
 测试的分布见 [M1 计划](../m1/01-plan.md) §10；M1 的验收结果见 [../m1/08-acceptance.md](../m1/08-acceptance.md)。

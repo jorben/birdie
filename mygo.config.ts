@@ -4,7 +4,9 @@
 //
 // 正式版和 dev 构建用 MyGo 自己的区分：mygo dev 的应用自动叫 "birdie Dev"、标识是
 // io.github.jorben.birdie.dev（D33）；桌面端运行时按 mygo.IsDev() 决定其余的（internal/desktop/app）。
-// 发版要的部分（更新公钥、签名身份、公证）在 W11 加入。
+//
+// 发版（.github/workflows/release.yml）之前先把各平台的纯净版 birdied 编进 resources/<os>-<arch>/bin/
+// （scripts/bundle-birdied.sh），MyGo 只把目标平台的那一份装进包里，和应用一起签名。
 
 const config = {
   name: "birdie",
@@ -17,6 +19,28 @@ const config = {
   // 默认的 build/ 留给 Dockerfile（docs/architecture.md §7）
   out: "dist",
   i18n: { dir: "internal/desktop/locales", source: "en" },
+  // 自动更新（§8）。私钥只在 CI secret MYGO_UPDATER_PRIVATE_KEY 里（另有离线备份）；公钥对应它。
+  // 和系统的代码签名无关：Windows 不签名也照常能更新。
+  updates: { publicKey: "fJ4hWWxwll+q+0Vp+GJcF6oS/AIG5gJ41yHnkGfuGO8=", github: "jorben/birdie" },
+  macos: {
+    // 本机构建 ad hoc 签名；发版 workflow 导入 Developer ID 证书后设置这两个变量（照 litemd）
+    signingIdentity: process.env.MACOS_SIGNING_IDENTITY || "-",
+    ...(process.env.NOTARY_KEYCHAIN ? { notarize: { keychainProfile: "notary", keychain: process.env.NOTARY_KEYCHAIN } } : {}),
+  },
+  windows: {
+    // 卸载时先还原 Agent、卸载本地 Daemon（birdie.exe --uninstall-cleanup，§5.6）
+    installerInclude: "packaging/windows/installer.nsh",
+  },
+  linux: {
+    comment: "Local LLM gateway for coding agents",
+    categories: ["Development"],
+    // 原生界面，不需要 WebKitGTK。libsecret 存管理 header（没有时退回 0600 文件，§4.3）；
+    // 推荐装 fonts-noto-cjk 和 AppIndicator（托盘），包格式表达不了“推荐”，写在安装文档里
+    webview: false,
+    depends: ["libsecret-1-0"],
+    // .tar.gz 加 install.sh 总会生成（能自动更新）；包管理器装的由包管理器升级
+    formats: ["deb", "rpm"],
+  },
 };
 
 export default config;

@@ -48,7 +48,7 @@ go tool mygo i18n check            # 检查文案
 ## 窗口、单实例、托盘
 
 - **单实例**：`RequestSingleInstanceLock` 失败时把命令行交给已经在运行的那个，自己退出（退出码 0）；那个在 `OnSecondInstance` 里把窗口带到前面（显示、从最小化还原、聚焦）。macOS 上点 Dock 图标时窗口都藏起来了，`OnActivate` 同样把它带回来。
-- **托盘**：菜单第一行是本地 Daemon 的状态（运行中和地址 / 没在运行 / 还没安装，只读），然后是“打开 birdie”和“退出 birdie”，跟着语言变（`OnLocaleChanged` 换菜单）；Windows 上左键单击图标也打开窗口。退出桌面端不影响本地 Daemon。图标是 32×32 的模板图（小写的 b），正式图标随 W11 的应用图标一起做。
+- **托盘**：菜单第一行是本地 Daemon 的状态（运行中和地址 / 没在运行 / 还没安装，只读），然后是“打开 birdie”、“检查更新…”（W11）和“退出 birdie”，跟着语言变（`OnLocaleChanged` 换菜单）；Windows 上左键单击图标也打开窗口。退出桌面端不影响本地 Daemon。图标是 32×32 的模板图，和应用图标同一只鸟（`ui.Mark`，见 [release.md](release.md)）。
 - **关闭窗口**：有托盘时只是隐藏；没有托盘时关掉，最后一个窗口关掉应用就退出。正在退出时（托盘的“退出”、Cmd+Q、SIGTERM、注销）关闭不拦（`OnBeforeQuit` 到 `OnQuitCanceled` 之间）。
 - **有没有托盘**：macOS、Windows 总有。Linux 上 GNOME 默认没有托盘宿主，`NewTray` 照样成功（libayatana-appindicator 退回到 GtkStatusIcon），但用户看不见图标。所以先问会话总线 `org.kde.StatusNotifierWatcher` 有没有主人：MyGo 自己的检测不公开，桌面端不为此引入 D-Bus 库，调用 `gdbus`（GLib 自带）或 `dbus-send`；两个都没有、问不出结果、或者 `NewTray` 失败（没有 libayatana-appindicator3）时，都按没有托盘处理。
 
@@ -61,7 +61,9 @@ go tool mygo i18n check            # 检查文案
 - 每 30 秒探测一次本地 Daemon（§5.4）：服务装没装、在不在运行、地址、版本、安装包里有没有新的、自定义构建、服务定义是不是旧的（旧的就重写）。结果更新设置页和托盘菜单；**本地 Daemon 意外停止**（桌面端自己停、重启、升级、卸载期间不算）和**有新版本**时发系统通知（W10）。
 - 安装（§5.3）、启动、重启、升级（先等进行中的请求最多 60 秒）、改出站代理（写进 `prefs.json` 和服务定义，重启）、看日志、卸载（§5.6：先断开并还原所有 Agent、吊销 key，再删服务和 `bin/`，按选择保留 Daemon 的数据，删钥匙串条目和实例登记，回到向导）。
 
-**`birdie-desktop --uninstall-cleanup`**（W10，§5.6）：不开界面执行同一套卸载，保留 Daemon 的数据目录、不询问；Agent 还原失败时停下，不删服务。Windows 的卸载程序在删文件前调用它（W11 接上 NSIS 钩子）。
+**`birdie-desktop --uninstall-cleanup`**（W10，§5.6）：不开界面执行同一套卸载，保留 Daemon 的数据目录、不询问；Agent 还原失败时停下，不删服务。Windows 的卸载程序在删文件前调用它（`packaging/windows/installer.nsh`，见 [release.md](release.md)）。
+
+**自动更新**（W11）：MyGo 的更新插件（原生界面的窗口），设置页“接收预发布版本”和“检查更新…”，见 [release.md](release.md)。
 
 ## 界面
 

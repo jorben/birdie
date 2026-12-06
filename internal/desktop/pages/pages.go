@@ -125,6 +125,8 @@ type Shell struct {
 	OnLanguage    func(tag string)
 	OnOpenAtLogin func(bool)
 	OnPrereleases func(bool)
+	// OnCheckUpdates：设置页“关于”里的“检查更新…”（打开更新窗口，§8）。nil 时没有这个按钮
+	OnCheckUpdates func()
 
 	wizard        wizard
 	agents        agentsPage

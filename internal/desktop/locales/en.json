@@ -926,5 +926,9 @@
   "notifyStoppedTitle": "The local daemon stopped",
   "notifyStoppedBody": "Agents connected to it cannot reach their models. Open birdie to see its log and start it again.",
   "notifyUpdateTitle": "A newer local daemon is available",
-  "notifyUpdateBody": "Upgrade it in birdie's Settings."
+  "notifyUpdateBody": "Upgrade it in birdie's Settings.",
+  "aboutCheckUpdates": "Check for Updates…",
+  "@aboutCheckUpdates": {
+    "description": "Button in Settings > About that opens the update window"
+  }
 }

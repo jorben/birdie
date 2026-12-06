@@ -3227,3 +3227,17 @@ func NotifyUpdateBody() string { return In(i18n.Locale()).NotifyUpdateBody() }
 func (msgs Messages) NotifyUpdateBody() string {
 	return Catalog.Format(msgs.locale, "notifyUpdateBody", nil)
 }
+
+// AboutCheckUpdates says "Check for Updates…"
+// in the language the app shows.
+//
+// Button in Settings > About that opens the update window
+func AboutCheckUpdates() string { return In(i18n.Locale()).AboutCheckUpdates() }
+
+// AboutCheckUpdates says "Check for Updates…"
+// in the language of msgs.
+//
+// Button in Settings > About that opens the update window
+func (msgs Messages) AboutCheckUpdates() string {
+	return Catalog.Format(msgs.locale, "aboutCheckUpdates", nil)
+}

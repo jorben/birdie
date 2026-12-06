@@ -97,6 +97,89 @@ jobs:
           go vet ./test/fakeplugin/...
           go test -race ./test/fakeplugin/...
 
+  package:
+    # 安装包（docs/m2/01-plan.md §8、W11）：每次推送都打一遍，越早发现打包、签名、资源的问题越好。
+    # 这里没有更新私钥（只出包、不写更新清单），macOS 是 ad hoc 签名；发版由 release.yml 做
+    name: package (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, platform: "darwin/arm64" }
+          - { name: Windows and Linux, os: ubuntu-latest, platform: "windows/amd64,linux/amd64" }
+    runs-on: ${{ matrix.os }}
+    env:
+      BIRDIE_VERSION: 0.0.0-ci.${{ github.run_number }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            go.work.sum
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - name: NSIS, for the Windows installer
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis >/dev/null
+      - name: build the packages with birdied inside
+        run: |
+          sh scripts/bundle-birdied.sh "v$BIRDIE_VERSION" "$PLATFORM"
+          go tool mygo build -platform "$PLATFORM"
+          sh scripts/check-package.sh "v$BIRDIE_VERSION" dist "$PLATFORM"
+      - name: the app and the birdied inside it are signed (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          codesign --verify --deep --strict --verbose=2 dist/darwin-arm64/birdie.app
+          codesign --verify --strict --verbose=2 dist/darwin-arm64/birdie.app/Contents/Resources/bin/birdied
+      - uses: actions/upload-artifact@v5
+        if: runner.os == 'Linux'
+        with:
+          name: windows-installer
+          path: dist/windows-amd64/birdie-setup-*.exe
+          if-no-files-found: error
+          retention-days: 3
+
+  installer-windows:
+    # 装上再卸载（W10、W11）：安装包装在 %LOCALAPPDATA%\Programs\birdie，不要管理员权限，带两个 birdied；
+    # 卸载程序在删文件之前运行 birdie.exe --uninstall-cleanup，桌面端的数据目录随之删掉
+    name: installer (windows)
+    needs: package
+    runs-on: windows-latest
+    env:
+      BIRDIE_VERSION: 0.0.0-ci.${{ github.run_number }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: windows-installer
+      - name: install, check, uninstall
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $setup = Get-ChildItem birdie-setup-*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\birdie'
+          foreach ($f in 'birdie.exe', 'Uninstall.exe', 'bin\birdied.exe', 'bin\birdiedw.exe') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "missing $f in $dir" }
+          }
+          $v = & (Join-Path $dir 'bin\birdied.exe') version 2>&1 | Out-String
+          if ($v -notmatch [regex]::Escape("Version:     v$env:BIRDIE_VERSION")) { throw "birdied.exe reports: $v" }
+          # 桌面端的数据目录（%APPDATA%、%LOCALAPPDATA% 下的 birdie-desktop）：卸载后应当没有了
+          $data = @((Join-Path $env:APPDATA 'birdie-desktop'), (Join-Path $env:LOCALAPPDATA 'birdie-desktop'))
+          foreach ($d in $data) { New-Item -ItemType Directory -Force (Join-Path $d 'logs') | Out-Null; Set-Content (Join-Path $d 'marker') 'x' }
+          # 卸载程序把自己复制到临时目录再运行，原来的进程马上退出：等安装目录消失
+          Start-Process (Join-Path $dir 'Uninstall.exe') -ArgumentList '/S' -Wait
+          $deadline = (Get-Date).AddSeconds(120)
+          while ((Test-Path $dir) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          if (Test-Path $dir) { throw "$dir is still there after uninstalling" }
+          foreach ($d in $data) { if (Test-Path $d) { throw "--uninstall-cleanup did not run: $d is still there" } }
+          Write-Output "installed to $dir, birdied $env:BIRDIE_VERSION, uninstalled with the cleanup"
+
   plugin-module:
     # pkg/plugin 脱离 go.work 单独测试，确认它真的独立（D23）
     name: pkg/plugin (GOWORK=off)

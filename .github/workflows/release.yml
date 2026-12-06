@@ -1,0 +1,325 @@
+# 发版（docs/m2/01-plan.md §8），结构照 litemd 的 build.yml。推 vX.Y.Z（可带 -rc.1 这类后缀）的 tag 时：
+#   1. prepare：校验 tag，用上一个 v* tag 以来的提交生成更新说明，在这个 tag 上建一个草稿 prerelease；
+#   2. build：三个平台同时构建。先为每个目标平台编纯净版 birdied 放进 resources/（scripts/bundle-birdied.sh），
+#      mygo build -upload 把安装包、更新包和更新清单（MYGO_UPDATER_PRIVATE_KEY 签名）传到草稿，
+#      再检查包里的 birdied 和 tag 同一个版本（scripts/check-package.sh），各平台的纯净版 birdied 也一起上传（D29）；
+#      macOS 用 Developer ID 签名并公证，Windows 安装包不做代码签名（§11 第 3 条）；
+#   3. publish：所有平台都成功后，把 birdied 归档的校验和补进 SHA256SUMS，草稿发布为 prerelease。
+#
+# prerelease 不会成为 latest：已装的应用只有打开了“接收预发布版本”的才会更新到它。验证没问题后手动转正：
+#   gh release edit vX.Y.Z --prerelease=false --latest
+#
+# 手动运行（workflow_dispatch）：tag 留空是试运行，用当前分支按 0.0.0-dryrun.<序号> 构建三个平台，安装包作为
+# 这次运行的产物，不建 Release、不签名；填一个已有的 tag 是重新发布它（只改草稿，已发布的不动）。
+# 中途失败时 "Re-run failed jobs" 重跑失败的平台即可，会覆盖草稿里的同名文件。
+#
+# 仓库 secrets：
+#   MYGO_UPDATER_PRIVATE_KEY    更新签名私钥（mygo keygen 生成的 mygo-update.key 的内容）；没有就失败：
+#                               MyGo 在没有私钥时只警告、照样出包，那种包装上之后再也收不到更新
+#   APPLE_CERTIFICATE           Developer ID Application .p12（含私钥）的 base64
+#   APPLE_CERTIFICATE_PASSWORD  .p12 的密码
+#   APPLE_ID                    公证用的 Apple ID
+#   APPLE_TEAM_ID               Apple Developer Team ID
+#   APPLE_APP_SPECIFIC_PASSWORD 这个 Apple ID 的 App 专用密码
+# Apple 的五个都没有时，预发布版的 macOS 包是 ad hoc 签名、不公证（说明里写明），正式版直接失败；只有一部分时失败。
+name: release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "An existing tag to release again (e.g. v0.2.0-rc.1); empty for a dry run of this branch"
+        required: false
+        default: ""
+
+permissions:
+  contents: write # 草稿 Release、上传与发布
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      version: ${{ steps.tag.outputs.version }}
+      dry_run: ${{ steps.tag.outputs.dry_run }}
+      ref: ${{ steps.tag.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: resolve the tag
+        id: tag
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          EVENT: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -eu
+          if [ "$EVENT" = workflow_dispatch ] && [ -z "$INPUT_TAG" ]; then
+            {
+              echo "dry_run=true"
+              echo "tag="
+              echo "version=0.0.0-dryrun.$GITHUB_RUN_NUMBER"
+              echo "ref=$GITHUB_SHA"
+            } >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          tag="${INPUT_TAG:-$REF_NAME}"
+          # MyGo 只认小写 v 开头的 tag：更新清单里的下载地址写死为 releases/download/v<version>/…
+          if ! printf '%s\n' "$tag" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'; then
+            echo "::error::tag '$tag' is not vX.Y.Z (optionally with a -suffix)"
+            exit 1
+          fi
+          git rev-parse -q --verify "refs/tags/$tag" >/dev/null || { echo "::error::tag $tag does not exist"; exit 1; }
+          {
+            echo "dry_run=false"
+            echo "tag=$tag"
+            echo "version=${tag#v}"
+            echo "ref=refs/tags/$tag"
+          } >> "$GITHUB_OUTPUT"
+      - name: release notes
+        if: steps.tag.outputs.dry_run == 'false'
+        env:
+          TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          set -eu
+          # 上一个 v* tag（这个 tag 的祖先）以来的提交；第一次发版就是全部
+          prev="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$TAG^" 2>/dev/null || true)"
+          {
+            if [ -n "$prev" ]; then echo "Changes since $prev:"; echo; fi
+            git log --no-merges --format='- %s' ${prev:+"$prev.."}"$TAG"
+          } > "$RUNNER_TEMP/notes.md"
+          cp "$RUNNER_TEMP/notes.md" notes.md
+      - uses: actions/upload-artifact@v5
+        if: steps.tag.outputs.dry_run == 'false'
+        with:
+          name: release-notes
+          path: notes.md
+          retention-days: 7
+      - name: create the draft prerelease
+        if: steps.tag.outputs.dry_run == 'false'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.tag }}
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          set -eu
+          if draft=$(gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft 2>/dev/null); then
+            if [ "$draft" != true ]; then
+              # 已发布（或已转正）的不再改动，免得换掉别人正在下载的文件
+              echo "::error::release $TAG is already published; delete it first or push a new tag"
+              exit 1
+            fi
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file "$RUNNER_TEMP/notes.md"
+          else
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag \
+              --draft --prerelease --title "birdie $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+
+  build:
+    needs: prepare
+    name: build (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: macOS, os: macos-latest, platform: "darwin/arm64,darwin/amd64" }
+          # NSIS 装在 Linux runner 上，不用 Windows runner（§8）
+          - { name: Windows, os: ubuntu-latest, platform: "windows/amd64,windows/arm64" }
+          - { name: Linux, os: ubuntu-latest, platform: "linux/amd64,linux/arm64" }
+    env:
+      BIRDIE_VERSION: ${{ needs.prepare.outputs.version }}
+      TAG: ${{ needs.prepare.outputs.tag }}
+      DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
+      PLATFORM: ${{ matrix.platform }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.ref }}
+      - name: check the updater key
+        env:
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          [ -n "$MYGO_UPDATER_PRIVATE_KEY" ] || { echo "::error::MYGO_UPDATER_PRIVATE_KEY is not set"; exit 1; }
+      - uses: actions/download-artifact@v5
+        if: env.DRY_RUN == 'false'
+        with:
+          name: release-notes
+          path: ${{ runner.temp }}
+      - name: write the release notes for MyGo
+        # MyGo 读 CHANGELOG.md 里这个版本的一节，作为更新窗口里的说明；这个文件只在本次构建里，不提交。
+        # 去掉 "## " 开头的行：MyGo 遇到下一个二级标题就认为这一节结束了
+        run: |
+          set -eu
+          notes="- Dry run."
+          if [ "$DRY_RUN" = false ]; then notes="$(grep -v '^## ' "$RUNNER_TEMP/notes.md" || true)"; fi
+          [ -n "$(printf '%s' "$notes" | tr -d '[:space:]')" ] || notes="- No notable changes."
+          printf '## [%s]\n\n%s\n' "$BIRDIE_VERSION" "$notes" > CHANGELOG.md
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            go.work.sum
+      - uses: actions/setup-node@v5
+        # mygo 读 mygo.config.ts，要 Node.js 22.6 以上
+        with:
+          node-version: 24
+      - name: NSIS, for the Windows installer
+        if: matrix.name == 'Windows'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq nsis >/dev/null
+      - name: import the certificate and the notary credentials
+        if: runner.os == 'macOS' && env.DRY_RUN == 'false'
+        env:
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+        run: |
+          set -eu
+          have=0
+          for v in "$APPLE_CERTIFICATE" "$APPLE_CERTIFICATE_PASSWORD" "$APPLE_ID" "$APPLE_TEAM_ID" "$APPLE_APP_SPECIFIC_PASSWORD"; do
+            if [ -n "$v" ]; then have=$((have + 1)); fi
+          done
+          if [ "$have" -eq 0 ]; then
+            case "$BIRDIE_VERSION" in
+              *-*) echo "::warning::no Apple signing secrets: the macOS apps of this prerelease are signed ad hoc and not notarized"
+                   echo "MACOS_AD_HOC=1" >> "$GITHUB_ENV"
+                   exit 0 ;;
+              *) echo "::error::a release needs the Apple signing secrets (see the top of release.yml)"; exit 1 ;;
+            esac
+          fi
+          [ "$have" -eq 5 ] || { echo "::error::only $have of the 5 Apple signing secrets are set"; exit 1; }
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          password="$(openssl rand -base64 24)"
+          echo "::add-mask::$password"
+          security create-keychain -p "$password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$password" "$keychain"
+          printf '%s' "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$keychain" >/dev/null
+          security list-keychains -d user -s "$keychain" login.keychain
+          # 签名身份从导入的证书里取，只认 Team ID 一致的 Developer ID Application
+          identity="$(security find-identity -v -p codesigning "$keychain" \
+            | sed -n 's/.*"\(Developer ID Application: .* ('"$APPLE_TEAM_ID"')\)"$/\1/p' | head -n 1)"
+          [ -n "$identity" ] || { echo "::error::no Developer ID Application identity for team $APPLE_TEAM_ID"; exit 1; }
+          xcrun notarytool store-credentials notary --keychain "$keychain" \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" --password "$APPLE_APP_SPECIFIC_PASSWORD"
+          # mygo.config.ts 读这两个变量：有 NOTARY_KEYCHAIN 才公证，签名身份取 MACOS_SIGNING_IDENTITY
+          echo "NOTARY_KEYCHAIN=$keychain" >> "$GITHUB_ENV"
+          echo "MACOS_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: birdied for each platform
+        run: sh scripts/bundle-birdied.sh "v$BIRDIE_VERSION" "$PLATFORM"
+      - name: build, sign and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MYGO_UPDATER_PRIVATE_KEY: ${{ secrets.MYGO_UPDATER_PRIVATE_KEY }}
+        run: |
+          if [ "$DRY_RUN" = true ]; then
+            go tool mygo build -platform "$PLATFORM"
+          else
+            go tool mygo build -platform "$PLATFORM" -upload
+          fi
+      - name: the packages carry birdied of this version
+        run: sh scripts/check-package.sh "v$BIRDIE_VERSION" dist "$PLATFORM"
+      - name: the macOS apps are signed
+        if: runner.os == 'macOS'
+        run: |
+          for app in dist/darwin-*/birdie.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+            if [ -n "${NOTARY_KEYCHAIN:-}" ]; then xcrun stapler validate "$app"; fi
+          done
+      - name: plain birdied archives (D29)
+        # 不装桌面端、只要 Daemon 的人用；和安装包里的是同一份
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          mkdir -p out
+          for platform in $(printf '%s\n' "$PLATFORM" | tr ',' ' '); do
+            os=${platform%/*}; arch=${platform#*/}
+            name="birdied-$BIRDIE_VERSION-$os-$arch"
+            if [ "$os" = windows ]; then
+              (cd "resources/$os-$arch/bin" && zip -q "$GITHUB_WORKSPACE/out/$name.zip" birdied.exe birdiedw.exe)
+            else
+              tar -C "resources/$os-$arch/bin" -czf "out/$name.tar.gz" birdied
+            fi
+          done
+          ls -l out
+          if [ "$DRY_RUN" = false ]; then gh release upload "$TAG" out/* --repo "$GITHUB_REPOSITORY" --clobber; fi
+      - uses: actions/upload-artifact@v5
+        if: env.DRY_RUN == 'true'
+        with:
+          name: packages-${{ matrix.name }}
+          path: |
+            dist/*/*.dmg
+            dist/*/birdie-setup-*.exe
+            dist/*/*.tar.gz
+            dist/*/*.deb
+            dist/*/*.rpm
+            dist/*/update-*.json
+            out/*
+          retention-days: 7
+      - name: remove the signing material
+        if: always() && runner.os == 'macOS'
+        run: security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2>/dev/null || true
+      - name: note the ad hoc macOS build
+        if: env.MACOS_AD_HOC == '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json body --jq .body > notes.md
+          printf '\n> The macOS apps of this prerelease are signed ad hoc, not notarized: install with\n> `curl -fsSL https://github.com/%s/releases/download/%s/install.sh | sh`, or remove the quarantine after\n> downloading the disk image (`xattr -dr com.apple.quarantine /Applications/birdie.app`).\n' \
+            "$GITHUB_REPOSITORY" "$TAG" >> notes.md
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes-file notes.md
+
+  publish:
+    needs: [prepare, build]
+    if: needs.prepare.outputs.dry_run == 'false'
+    name: publish the prerelease
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      TAG: ${{ needs.prepare.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: add the birdied archives to SHA256SUMS
+        # 每个平台的 mygo build -upload 都下载、合并、重传 SHA256SUMS，所以等全部上传完再补
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/sums"
+          mkdir -p "$dir" && cd "$dir"
+          gh release download "$TAG" --repo "$GITHUB_REPOSITORY" --pattern SHA256SUMS --pattern 'birdied-*'
+          for f in birdied-*; do
+            grep -q "  $f\$" SHA256SUMS || sha256sum "$f" >> SHA256SUMS
+          done
+          sha256sum -c --ignore-missing SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS --repo "$GITHUB_REPOSITORY" --clobber
+      - name: publish the draft as a prerelease
+        run: |
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --prerelease --latest=false
+          {
+            echo "### Published $TAG as a prerelease"
+            echo
+            echo "Installed apps with \"Receive prereleases\" on update to it. Promote it once verified:"
+            echo
+            echo '```sh'
+            echo "gh release edit $TAG --repo $GITHUB_REPOSITORY --prerelease=false --latest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

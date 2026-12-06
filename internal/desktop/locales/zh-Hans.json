@@ -294,5 +294,6 @@
   "notifyStoppedTitle": "本地 Daemon 停止了",
   "notifyStoppedBody": "接到它的 Agent 访问不了模型。打开 birdie 查看日志并重新启动它。",
   "notifyUpdateTitle": "有更新的本地 Daemon",
-  "notifyUpdateBody": "请在 birdie 的设置页升级。"
+  "notifyUpdateBody": "请在 birdie 的设置页升级。",
+  "aboutCheckUpdates": "检查更新…"
 }
