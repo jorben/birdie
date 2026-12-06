@@ -41,7 +41,9 @@ func TestUninstallCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	dirs := appdirs.Desktop{Data: filepath.Join(root, "data"), Bin: filepath.Join(root, "bin"), Logs: filepath.Join(root, "logs")}
+	// 和 Windows 一样：bin、logs 在另一个目录（Local）下面，卸载后它也要删掉
+	dirs := appdirs.Desktop{Data: filepath.Join(root, "data"), Bin: filepath.Join(root, "local", "bin"),
+		Logs: filepath.Join(root, "local", "logs"), Local: filepath.Join(root, "local")}
 	for _, dd := range dirs.All() {
 		os.MkdirAll(dd, 0o700)
 	}
@@ -86,7 +88,7 @@ func TestUninstallCleanup(t *testing.T) {
 			t.Fatal("the agent's key was not revoked")
 		}
 	}
-	for _, dd := range dirs.All() {
+	for _, dd := range append(dirs.All(), dirs.Local) {
 		if _, err := os.Stat(dd); !os.IsNotExist(err) {
 			t.Errorf("%s left", dd)
 		}

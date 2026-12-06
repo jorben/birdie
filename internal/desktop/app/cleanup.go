@@ -96,7 +96,7 @@ func uninstallCleanup(ctx context.Context, d cleanupDeps, keepData bool) ([]stri
 	if registered {
 		errs = append(errs, d.secrets.Delete(instances.SecretKey(in.ID)))
 	}
-	for _, dir := range d.dirs.All() {
+	for _, dir := range d.dirs.Roots() {
 		if err := os.RemoveAll(dir); err != nil && !errors.Is(err, os.ErrNotExist) {
 			errs = append(errs, err)
 		}

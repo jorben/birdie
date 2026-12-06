@@ -52,6 +52,9 @@ type Desktop struct {
 	Data string // 配置和状态：instances.json、prefs.json、agents/
 	Bin  string // 本地 Daemon 实际运行的 birdied
 	Logs string // desktop.log，以及 MyGo 的 crash.log
+	// Local：Windows 上 Bin、Logs 的上一级 %LOCALAPPDATA%\birdie-desktop，也是桌面端自己的目录；
+	// 其余平台 Bin、Logs 在 Data 下面，为空
+	Local string
 }
 
 // DesktopDirs 算出桌面端的目录：
@@ -81,9 +84,10 @@ func DesktopDirs(goos string, getenv Getenv, dev bool) (d Desktop, ok bool) {
 			return Desktop{}, false
 		}
 		return Desktop{
-			Data: join(goos, roaming, name),
-			Bin:  join(goos, local, name, "bin"),
-			Logs: join(goos, local, name, "logs"),
+			Data:  join(goos, roaming, name),
+			Bin:   join(goos, local, name, "bin"),
+			Logs:  join(goos, local, name, "logs"),
+			Local: join(goos, local, name),
 		}, true
 	case "darwin":
 		if h == "" {
@@ -106,6 +110,15 @@ func DesktopDirs(goos string, getenv Getenv, dev bool) (d Desktop, ok bool) {
 
 // All 是 d 的全部目录。
 func (d Desktop) All() []string { return []string{d.Data, d.Bin, d.Logs} }
+
+// Roots 是桌面端独占的最上层目录，卸载时整个删掉（§5.6）。只删 All 会在 Windows 上留下
+// %LOCALAPPDATA%\birdie-desktop 这个空目录（CI 的安装包检查发现的）。
+func (d Desktop) Roots() []string {
+	if d.Local != "" {
+		return []string{d.Data, d.Local}
+	}
+	return []string{d.Data}
+}
 
 // Overlaps 报告 a、b 是否是同一个目录，或者一个在另一个里面。Windows 和 macOS 的文件系统
 // 默认不分大小写，这两个平台上按不分大小写比较。

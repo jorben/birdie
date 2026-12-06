@@ -75,16 +75,16 @@ func TestDirs(t *testing.T) {
 		daemon string
 	}{
 		{"darwin", map[string]string{"HOME": "/Users/u"}, false,
-			Desktop{"/Users/u/Library/Application Support/birdie-desktop", "/Users/u/Library/Application Support/birdie-desktop/bin", "/Users/u/Library/Application Support/birdie-desktop/logs"},
+			Desktop{"/Users/u/Library/Application Support/birdie-desktop", "/Users/u/Library/Application Support/birdie-desktop/bin", "/Users/u/Library/Application Support/birdie-desktop/logs", ""},
 			"/Users/u/.config/birdie"},
 		{"linux", map[string]string{"HOME": "/home/u", "XDG_CONFIG_HOME": "/x"}, true,
-			Desktop{"/x/birdie-desktop-dev", "/x/birdie-desktop-dev/bin", "/x/birdie-desktop-dev/logs"},
+			Desktop{"/x/birdie-desktop-dev", "/x/birdie-desktop-dev/bin", "/x/birdie-desktop-dev/logs", ""},
 			"/x/birdie-dev"},
 		{"windows", map[string]string{"APPDATA": `C:\Users\u\AppData\Roaming`, "LOCALAPPDATA": `C:\Users\u\AppData\Local`}, false,
-			Desktop{`C:\Users\u\AppData\Roaming\birdie-desktop`, `C:\Users\u\AppData\Local\birdie-desktop\bin`, `C:\Users\u\AppData\Local\birdie-desktop\logs`},
+			Desktop{`C:\Users\u\AppData\Roaming\birdie-desktop`, `C:\Users\u\AppData\Local\birdie-desktop\bin`, `C:\Users\u\AppData\Local\birdie-desktop\logs`, `C:\Users\u\AppData\Local\birdie-desktop`},
 			`C:\Users\u\AppData\Roaming\birdie`},
 		{"windows", map[string]string{"USERPROFILE": `C:\Users\u`}, true,
-			Desktop{`C:\Users\u\AppData\Roaming\birdie-desktop-dev`, `C:\Users\u\AppData\Local\birdie-desktop-dev\bin`, `C:\Users\u\AppData\Local\birdie-desktop-dev\logs`},
+			Desktop{`C:\Users\u\AppData\Roaming\birdie-desktop-dev`, `C:\Users\u\AppData\Local\birdie-desktop-dev\bin`, `C:\Users\u\AppData\Local\birdie-desktop-dev\logs`, `C:\Users\u\AppData\Local\birdie-desktop-dev`},
 			`C:\Users\u\.config\birdie-dev`},
 	}
 	for _, c := range cases {
@@ -92,6 +92,16 @@ func TestDirs(t *testing.T) {
 		got, ok := DesktopDirs(c.goos, env(c.env), c.dev)
 		if !ok || got != c.want {
 			t.Errorf("%s: DesktopDirs = %+v, %v; want %+v", name, got, ok, c.want)
+		}
+		// 卸载删的最上层目录要盖住全部目录
+		for _, dir := range got.All() {
+			covered := false
+			for _, r := range got.Roots() {
+				covered = covered || Overlaps(c.goos, dir, r) && len(r) <= len(dir)
+			}
+			if !covered {
+				t.Errorf("%s: %s is not under any of Roots %v", name, dir, got.Roots())
+			}
 		}
 		if got := Daemon(c.goos, env(c.env), c.dev); got != c.daemon {
 			t.Errorf("%s: Daemon = %q; want %q", name, got, c.daemon)
