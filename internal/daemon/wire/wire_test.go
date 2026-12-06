@@ -108,3 +108,41 @@ func TestGeminiCallPairing(t *testing.T) {
 		t.Fatalf("%+v", results)
 	}
 }
+
+// namespace 里的工具：解析时展开成 <namespace>__<name>，functions 不加前缀；写回 Responses 客户端时
+// 还原 name 和 namespace，自由格式工具写回 custom_tool_call。
+func TestResponsesNamespaceTools(t *testing.T) {
+	body := `{"model":"m","input":[{"type":"additional_tools","tools":[{"type":"namespace","name":"functions","tools":[{"type":"custom","name":"exec"}]},
+	  {"type":"namespace","name":"clock","tools":[{"type":"function","name":"sleep","parameters":{"type":"object"}}]}]},
+	  {"type":"function_call","namespace":"clock","call_id":"c1","name":"sleep","arguments":"{}"}],
+	  "tools":[{"type":"function","name":"plain","parameters":{"type":"object"}}]}`
+	req, err := For(Responses).ParseRequest([]byte(body), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tl := range req.Tools {
+		names = append(names, tl.Name)
+	}
+	if strings.Join(names, ",") != "plain,exec,clock__sleep" || req.Messages[0].Parts[0].Name != "clock__sleep" {
+		t.Fatalf("%v %+v", names, req.Messages)
+	}
+	tools := map[string]Tool{}
+	for _, tl := range req.Tools {
+		tools[tl.Name] = tl
+	}
+	resp := &Response{Stop: StopTool, Parts: []Part{
+		{Kind: ToolCall, ID: "a", Name: "clock__sleep", Args: json.RawMessage(`{"ms":1}`)},
+		{Kind: ToolCall, ID: "b", Name: "exec", Args: json.RawMessage(`{"input":"x"}`)},
+	}}
+	var out struct {
+		Output []map[string]any `json:"output"`
+	}
+	_ = json.Unmarshal(For(Responses).RenderResponse(resp, Client{Model: "m", Tools: tools}), &out)
+	if out.Output[0]["name"] != "sleep" || out.Output[0]["namespace"] != "clock" || out.Output[0]["type"] != "function_call" {
+		t.Fatalf("namespaced call %v", out.Output[0])
+	}
+	if out.Output[1]["type"] != "custom_tool_call" || out.Output[1]["name"] != "exec" || out.Output[1]["namespace"] != "functions" || out.Output[1]["input"] != "x" {
+		t.Fatalf("custom call %v", out.Output[1])
+	}
+}

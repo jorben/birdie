@@ -33,18 +33,58 @@ type respItem struct {
 	Summary          []respContent   `json:"summary"`
 	EncryptedContent string          `json:"encrypted_content"`
 	Status           string          `json:"status"`
+	Namespace        string          `json:"namespace"`
+	Tools            []respTool      `json:"tools"` // additional_tools 项
 }
 
+// respTool 是 Responses 请求里的一个工具；namespace 里套着别的工具（Codex 0.174 起）。
+type respTool struct {
+	Type        string          `json:"type"`
+	Name        string          `json:"name"`
+	Description string          `json:"description"`
+	Parameters  json.RawMessage `json:"parameters"`
+	Tools       []respTool      `json:"tools"`
+}
+
+// respTools 把工具展开成 IR 的工具：function、custom 照收；namespace 里的工具展开成
+// <namespace>__<name>，Codex 自己的 functions 这一组按没有 namespace 处理（参照 magpie
+// additional_tools.go）。其余（web_search、local_shell、file_search……）是 OpenAI 的内置工具，
+// 别的上游跑不了。
+func respTools(ts []respTool, namespace string, out []Tool) []Tool {
+	for _, t := range ts {
+		name := t.Name
+		if namespace != "" && namespace != liteNamespace {
+			name = namespace + "__" + t.Name
+		}
+		switch t.Type {
+		case "function":
+			out = append(out, Tool{Name: name, Description: t.Description, Schema: t.Parameters, Namespace: namespace, Original: t.Name})
+		case "custom":
+			out = append(out, Tool{Name: name, Description: t.Description, Custom: true, Namespace: namespace, Original: t.Name})
+		case "namespace":
+			out = respTools(t.Tools, t.Name, out)
+		}
+	}
+	return out
+}
+
+// flatName 是 namespace 里的工具发给别的协议时的名字：<namespace>__<name>；functions 这一组不加前缀。
+func flatName(namespace, name string) string {
+	if namespace == "" || namespace == liteNamespace {
+		return name
+	}
+	return namespace + "__" + name
+}
+
+// liteNamespace 是 Codex 的 Responses Lite 把普通工具放进去的 namespace：Codex 读回调用时把它当作
+// 没有 namespace。
+const liteNamespace = "functions"
+
 type respRequest struct {
-	Model        string          `json:"model"`
-	Instructions string          `json:"instructions"`
-	Input        json.RawMessage `json:"input"`
-	Tools        []struct {
-		Type        string          `json:"type"`
-		Name        string          `json:"name"`
-		Description string          `json:"description"`
-		Parameters  json.RawMessage `json:"parameters"`
-	} `json:"tools"`
+	Model              string          `json:"model"`
+	Instructions       string          `json:"instructions"`
+	Input              json.RawMessage `json:"input"`
+	Tools              []respTool      `json:"tools"`
 	ToolChoice         json.RawMessage `json:"tool_choice"`
 	MaxOutputTokens    int             `json:"max_output_tokens"`
 	Temperature        *float64        `json:"temperature"`
@@ -116,6 +156,7 @@ func summaryText(s []respContent) string {
 }
 
 func (responsesCodec) ParseRequest(body []byte, _ *Memory) (*Request, error) {
+	var extra []respTool // additional_tools 项里的工具
 	var in respRequest
 	if err := json.Unmarshal(body, &in); err != nil {
 		return nil, Invalid("request body is not valid JSON: " + err.Error())
@@ -157,10 +198,13 @@ func (responsesCodec) ParseRequest(body []byte, _ *Memory) (*Request, error) {
 				default:
 					req.Messages = append(req.Messages, Message{Role: "user", Parts: parts})
 				}
+			case "additional_tools":
+				// Codex 的 Responses Lite：工具放在 input 的第一项里，不在 tools（参照 magpie additional_tools.go）
+				extra = append(extra, it.Tools...)
 			case "function_call":
-				req.Messages = append(req.Messages, Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: it.CallID, Name: it.Name, Args: argsOrEmpty(json.RawMessage(it.Arguments))}}})
+				req.Messages = append(req.Messages, Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: it.CallID, Name: flatName(it.Namespace, it.Name), Args: argsOrEmpty(json.RawMessage(it.Arguments))}}})
 			case "custom_tool_call":
-				req.Messages = append(req.Messages, Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: it.CallID, Name: it.Name, Args: customArgs(it.Input), Custom: true}}})
+				req.Messages = append(req.Messages, Message{Role: "assistant", Parts: []Part{{Kind: ToolCall, ID: it.CallID, Name: flatName(it.Namespace, it.Name), Args: customArgs(it.Input), Custom: true}}})
 			case "function_call_output", "custom_tool_call_output":
 				r := Part{Kind: ToolResult, CallID: it.CallID}
 				var out string
@@ -191,15 +235,7 @@ func (responsesCodec) ParseRequest(body []byte, _ *Memory) (*Request, error) {
 	}
 	req.System = strings.Join(system, "\n\n")
 	req.Messages = normalize(req.Messages)
-	for _, t := range in.Tools {
-		switch t.Type {
-		case "function":
-			req.Tools = append(req.Tools, Tool{Name: t.Name, Description: t.Description, Schema: t.Parameters})
-		case "custom":
-			req.Tools = append(req.Tools, Tool{Name: t.Name, Description: t.Description, Custom: true})
-		}
-		// 其余（web_search、local_shell、file_search……）是 OpenAI 的内置工具，别的上游跑不了
-	}
+	req.Tools = respTools(append(in.Tools, extra...), "", req.Tools)
 	if len(in.ToolChoice) > 0 {
 		var s string
 		if json.Unmarshal(in.ToolChoice, &s) == nil {
@@ -432,7 +468,7 @@ func (responsesCodec) ParseResponse(body []byte, t Target) (*Response, error) {
 }
 
 // respOutItem 是 IR Part 写给 Responses 客户端的输出项（完整的，status completed）。
-func respOutItem(p Part, id string, custom map[string]bool) map[string]any {
+func respOutItem(p Part, id string, tools map[string]Tool) map[string]any {
 	switch p.Kind {
 	case Thinking:
 		item := map[string]any{"type": "reasoning", "id": id, "summary": []any{}}
@@ -444,21 +480,31 @@ func respOutItem(p Part, id string, custom map[string]bool) map[string]any {
 		}
 		return item
 	case ToolCall:
-		if p.Custom || custom[p.Name] {
-			return map[string]any{"type": "custom_tool_call", "id": id, "call_id": p.ID, "name": p.Name, "input": customInput(p.Args), "status": "completed"}
+		name, ns := p.Name, ""
+		if t, ok := tools[p.Name]; ok && t.Original != "" {
+			name, ns = t.Original, t.Namespace
 		}
-		return map[string]any{"type": "function_call", "id": id, "call_id": p.ID, "name": p.Name, "arguments": string(argsOrEmpty(p.Args)), "status": "completed"}
+		var item map[string]any
+		if isCustom(p, tools) {
+			item = map[string]any{"type": "custom_tool_call", "id": id, "call_id": p.ID, "name": name, "input": customInput(p.Args), "status": "completed"}
+		} else {
+			item = map[string]any{"type": "function_call", "id": id, "call_id": p.ID, "name": name, "arguments": string(argsOrEmpty(p.Args)), "status": "completed"}
+		}
+		if ns != "" {
+			item["namespace"] = ns
+		}
+		return item
 	}
 	return map[string]any{"type": "message", "id": id, "status": "completed", "role": "assistant",
 		"content": []any{map[string]any{"type": "output_text", "text": p.Text, "annotations": []any{}}}}
 }
 
-func respItemID(p Part, custom map[string]bool) string {
+func respItemID(p Part, tools map[string]Tool) string {
 	switch p.Kind {
 	case Thinking:
 		return newID("rs_")
 	case ToolCall:
-		if p.Custom || custom[p.Name] {
+		if isCustom(p, tools) {
 			return newID("ctc_")
 		}
 		return newID("fc_")
@@ -490,7 +536,7 @@ func respStatus(stop string) string {
 }
 
 func (responsesCodec) RenderResponse(resp *Response, c Client) []byte {
-	custom := customSet(c)
+	custom := c.Tools
 	output := []any{}
 	// 相邻的文本合成一个 message 项
 	var merged []Part
@@ -649,7 +695,7 @@ func (d *respDecoder) End() []Event {
 type respEncoder struct {
 	w       *SSEWriter
 	c       Client
-	custom  map[string]bool
+	custom  map[string]Tool
 	col     *collector
 	seq     int
 	id      string
@@ -660,15 +706,12 @@ type respEncoder struct {
 }
 
 func (responsesCodec) NewEncoder(w *SSEWriter, c Client) Encoder {
-	return &respEncoder{w: w, c: c, custom: customSet(c), col: newCollector(), id: newID("resp_")}
+	return &respEncoder{w: w, c: c, custom: c.Tools, col: newCollector(), id: newID("resp_")}
 }
 
-func customSet(c Client) map[string]bool {
-	m := map[string]bool{}
-	for _, n := range c.CustomTools {
-		m[n] = true
-	}
-	return m
+// isCustom 报告调用的是不是 Responses 客户端的自由格式工具。
+func isCustom(p Part, tools map[string]Tool) bool {
+	return p.Custom || tools[p.Name].Custom
 }
 
 func (e *respEncoder) emit(typ string, fields map[string]any) error {
@@ -734,7 +777,7 @@ func (e *respEncoder) Write(ev Event) error {
 		switch {
 		case p.Kind == Thinking:
 			return e.emit("response.reasoning_summary_text.delta", map[string]any{"item_id": e.itemID, "output_index": e.outIdx, "summary_index": 0, "delta": ev.Text})
-		case p.Kind == ToolCall && !(p.Custom || e.custom[p.Name]):
+		case p.Kind == ToolCall && !isCustom(*p, e.custom):
 			return e.emit("response.function_call_arguments.delta", map[string]any{"item_id": e.itemID, "output_index": e.outIdx, "delta": ev.Text})
 		case p.Kind == Text:
 			return e.emit("response.output_text.delta", map[string]any{"item_id": e.itemID, "output_index": e.outIdx, "content_index": 0, "delta": ev.Text, "logprobs": []any{}})
@@ -762,7 +805,7 @@ func (e *respEncoder) Write(ev Event) error {
 				return err
 			}
 		case ToolCall:
-			if !(p.Custom || e.custom[p.Name]) {
+			if !isCustom(p, e.custom) {
 				if err := e.emit("response.function_call_arguments.done", map[string]any{"item_id": e.itemID, "output_index": e.outIdx, "arguments": string(argsOrEmpty(p.Args))}); err != nil {
 					return err
 				}

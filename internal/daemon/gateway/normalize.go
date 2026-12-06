@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"strings"
 
 	"github.com/jorben/birdie/internal/daemon/wire"
 )
@@ -45,6 +46,9 @@ func (g *Gateway) passthroughBody(c *call) ([]byte, []string, *wire.Error) {
 	var notes []string
 	if bytes.Contains(c.body, []byte("bd1.")) {
 		notes = sanitize(m, c.proto, c.rt.p.ID)
+	}
+	if c.proto == wire.Responses && c.rt.p.Plugin == "" && fromLite(m) {
+		notes = append(notes, "Codex Responses Lite request sent in the plain shape (tools lifted out of additional_tools)")
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
@@ -227,4 +231,58 @@ func restoreAnthropic(st *wire.State, provider string) map[string]any {
 		return nil
 	}
 	return map[string]any{"type": "thinking", "thinking": d.Thinking, "signature": d.Signature}
+}
+
+// fromLite 把 Codex 的 Responses Lite 请求改成普通的形状（参照 magpie additional_tools.go）：
+// Codex 0.174 对 gpt-6 / gpt-5.6 这类模型不发 tools，把工具放在 input 第一项的 additional_tools 里，
+// 还要求 reasoning.context。只有 ChatGPT 的后端认这些；别的 Responses 上游（中转站、别的网关）
+// 不认识 additional_tools 时会直接丢掉工具，模型就以为自己没有工具。所以发往插件以外的 Responses
+// 上游时：把 additional_tools 里的工具挪进 tools（functions 这一组展开，Codex 读回调用时把它当作
+// 没有 namespace），去掉调用项上的 namespace "functions"，去掉 reasoning.context 和 client_metadata
+// 里的 Lite 标记。不是 Lite 请求时什么都不改，返回 false。
+func fromLite(m map[string]any) bool {
+	items, _ := m["input"].([]any)
+	var lifted []any
+	kept := items[:0:0]
+	lite := false
+	for _, iv := range items {
+		it, _ := iv.(map[string]any)
+		if it != nil && it["type"] == "additional_tools" {
+			lite = true
+			ts, _ := it["tools"].([]any)
+			for _, tv := range ts {
+				t, _ := tv.(map[string]any)
+				if t != nil && t["type"] == "namespace" && t["name"] == "functions" {
+					inner, _ := t["tools"].([]any)
+					lifted = append(lifted, inner...)
+					continue
+				}
+				lifted = append(lifted, tv)
+			}
+			continue
+		}
+		if it != nil && it["namespace"] == "functions" {
+			delete(it, "namespace")
+		}
+		kept = append(kept, iv)
+	}
+	if !lite {
+		return false
+	}
+	m["input"] = kept
+	if len(lifted) > 0 {
+		tools, _ := m["tools"].([]any)
+		m["tools"] = append(tools, lifted...)
+	}
+	if r, _ := m["reasoning"].(map[string]any); r != nil {
+		delete(r, "context")
+	}
+	if cm, _ := m["client_metadata"].(map[string]any); cm != nil {
+		for k := range cm {
+			if strings.Contains(strings.ToLower(k), "responses_lite") {
+				delete(cm, k)
+			}
+		}
+	}
+	return true
 }

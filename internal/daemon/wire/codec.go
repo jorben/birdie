@@ -23,8 +23,9 @@ type Client struct {
 	Mem   *Memory // Chat 客户端暂存推理状态
 	// IncludeUsage：Chat 客户端要了 stream_options.include_usage
 	IncludeUsage bool
-	// CustomTools：Responses 客户端的自由格式工具名；上游对它们的调用写回 custom_tool_call
-	CustomTools []string
+	// Tools：Responses 客户端的工具，按发给上游的名字：上游对自由格式工具的调用写回 custom_tool_call，
+	// 对 namespace 里的工具的调用还原名字和 namespace
+	Tools map[string]Tool
 }
 
 // Decoder 把上游的流式响应（SSE 事件）转成 IR 事件。

@@ -86,10 +86,9 @@ func (g *Gateway) prepareBody(c *call) (*prepared, *wire.Error) {
 	if c.proto == wire.Chat {
 		pr.cl.IncludeUsage = wire.ChatIncludeUsage(c.body)
 	}
+	pr.cl.Tools = map[string]wire.Tool{}
 	for _, tl := range req.Tools {
-		if tl.Custom {
-			pr.cl.CustomTools = append(pr.cl.CustomTools, tl.Name)
-		}
+		pr.cl.Tools[tl.Name] = tl
 	}
 	return pr, nil
 }

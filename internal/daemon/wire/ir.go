@@ -88,6 +88,10 @@ type Tool struct {
 	Description string
 	Schema      json.RawMessage
 	Custom      bool // Responses 的自由格式工具
+	// Namespace、Original：Responses 客户端 namespace 里的工具（Name 是展开后的 <namespace>__<name>），
+	// 调用写回客户端时还原
+	Namespace string
+	Original  string
 }
 
 // Request 是一次模型调用，不管它是哪种协议发来的。
