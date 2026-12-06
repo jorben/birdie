@@ -76,6 +76,9 @@ func Client(proxy string) (*http.Client, error) {
 	tr.TLSHandshakeTimeout = 15 * time.Second
 	tr.DialContext = (&net.Dialer{Timeout: 15 * time.Second, KeepAlive: 30 * time.Second}).DialContext
 	tr.ForceAttemptHTTP2 = true
+	// HTTP/2 连接 15 秒没有任何帧时发 ping，再 15 秒没有回应就关掉：断了却没收到 FIN 的连接
+	// 不会让流式请求一直挂着（docs/m1/01-plan.md §7.4 G4）
+	tr.HTTP2 = &http.HTTP2Config{SendPingTimeout: 15 * time.Second, PingTimeout: 15 * time.Second}
 	switch {
 	case proxy == Direct:
 		tr.Proxy = nil
