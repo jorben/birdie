@@ -113,7 +113,8 @@ jobs:
           GOOS: ""
           GOARCH: ""
         run: |
-          exe="out/birdied$([ "${{ matrix.goos }}" = windows ] && echo .exe)"
+          exe=out/birdied
+          if [ "${{ matrix.goos }}" = windows ]; then exe=out/birdied.exe; fi
           go version -m "$exe" | awk '$1=="dep"{print $2}' | tee deps.txt
           if grep -v -x 'github.com/jorben/birdie/pkg/plugin' deps.txt; then
             echo "birdied links third-party modules (above)"; exit 1
