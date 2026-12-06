@@ -1,95 +1,417 @@
 package gateway
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
+	"github.com/jorben/birdie/internal/daemon/routing"
 	"github.com/jorben/birdie/internal/daemon/wire"
+	"github.com/jorben/birdie/internal/x/stall"
 )
 
 // maxReply 是非流式回复的上限。
 const maxReply = 64 << 20
 
-// passthrough：客户端和上游同一种协议，原样转发，只规整少数字段（模型名、流式用量、推理档位、
-// 别的上游留下的推理状态），流式逐事件转发并顺带读出用量。
-func (g *Gateway) passthrough(w http.ResponseWriter, r *http.Request, c *call) {
-	body, e := g.passthroughBody(c)
-	if e != nil {
-		fail(w, c.proto, e)
-		return
-	}
-	url := upstreamURL(c.rt.p, c.up, c.rt.model, c.geminiMethod)
-	if c.proto == wire.Gemini && c.geminiSSE {
-		url += "?alt=sse"
-	}
-	req, err := g.newUpstream(r, c, url, body)
-	if err != nil {
-		fail(w, c.proto, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: err.Error()})
-		return
-	}
-	resp, e := g.send(req, c)
-	if e != nil {
-		g.record(c, e.Status, wire.Usage{}, "", e.Message)
-		if e.Status != 499 {
-			fail(w, c.proto, e)
+// streamIdle：流式回复开始后，上游这么久一个字节都不发就当作断了（上游自己一般 15 秒一个心跳）。
+var streamIdle = 5 * time.Minute
+
+// prepareBody 准备在候选之间不变的上游请求体（同一个 provider 的 key 之间只有认证不同）。
+func (g *Gateway) prepareBody(c *call) (*prepared, *wire.Error) {
+	pr := &prepared{}
+	if c.up == c.proto {
+		body, notes, e := g.passthroughBody(c)
+		if e != nil {
+			return nil, e
 		}
-		return
+		pr.body, pr.notes = body, notes
+		pr.url = upstreamURL(c.rt.p, c.up, c.rt.model, c.geminiMethod)
+		if c.proto == wire.Gemini && c.geminiSSE {
+			pr.url += "?alt=sse"
+		}
+		return pr, nil
+	}
+	pr.client, pr.up = wire.For(c.proto), wire.For(c.up)
+	req, err := pr.client.ParseRequest(c.body, g.Mem)
+	if err != nil {
+		var we *wire.Error
+		if !errors.As(err, &we) {
+			we = wire.Invalid(err.Error())
+		}
+		return nil, we
+	}
+	if c.proto == wire.Gemini {
+		req.Stream = c.stream
+	}
+	if req.PreviousResponseID != "" {
+		return nil, wire.Invalid("previous_response_id needs the conversation stored at the upstream, and " + c.rt.canonical +
+			" is reached through another protocol (" + string(c.up) + "), so it can't be continued; send the whole conversation in input instead")
+	}
+	if c.rt.effort != "" {
+		req.Effort = c.rt.effort
+	}
+	method := "generateContent"
+	if req.Stream {
+		method = "streamGenerateContent"
+	}
+	pr.url = upstreamURL(c.rt.p, c.up, c.rt.model, method)
+	if c.up == wire.Gemini && req.Stream {
+		pr.url += "?alt=sse"
+	}
+	pr.t = wire.Target{Provider: c.rt.p.ID, Model: c.rt.model, URL: pr.url, MaxOutput: g.maxOutput(c)}
+	body, err := pr.up.BuildRequest(req, pr.t)
+	if err != nil {
+		return nil, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: "building the upstream request: " + err.Error()}
+	}
+	pr.body, pr.req, pr.notes = mergeExtra(body, c.rt.p.ExtraBody), req, req.Notes
+	pr.cl = wire.Client{Model: c.requested, Mem: g.Mem}
+	if c.proto == wire.Chat {
+		pr.cl.IncludeUsage = wire.ChatIncludeUsage(c.body)
+	}
+	for _, tl := range req.Tools {
+		if tl.Custom {
+			pr.cl.CustomTools = append(pr.cl.CustomTools, tl.Name)
+		}
+	}
+	return pr, nil
+}
+
+// attempt 用 c.pkey 尝试一次。还没写出内容就失败时不向客户端写任何东西（holdWriter），由 serve 决定
+// 换下一个候选还是把错误写给客户端。
+func (g *Gateway) attempt(ctx context.Context, w http.ResponseWriter, r *http.Request, c *call, pr *prepared) outcome {
+	c.attemptStart = g.now()
+	// 流式回复停滞时中止（计时从现在开始，所以也管住等响应头；流式请求另有首字节的上限）
+	actx := ctx
+	var watch *stall.Watch
+	if c.stream {
+		actx, watch = stall.Start(ctx, streamIdle)
+		defer watch.Stop()
+	}
+	req, err := g.newUpstream(actx, r, c, pr.url, pr.body)
+	if err != nil {
+		return failed(routing.Failure{Why: routing.WhyInvalid, Status: 500, Message: err.Error()}, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: err.Error()})
+	}
+	resp, err := g.send(req, c)
+	if err != nil {
+		f, e := classifyErr(ctx, err, "upstream unreachable")
+		g.record(c, f.Status, wire.Usage{}, "", f.Message)
+		return failed(f, e)
 	}
 	defer resp.Body.Close()
-
+	var body io.Reader = resp.Body
+	if watch != nil {
+		body = watch.Reader(resp.Body)
+	}
 	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-		g.record(c, resp.StatusCode, wire.Usage{}, "", wire.UpstreamError(resp.StatusCode, b).Message)
-		copyHeader(w.Header(), resp.Header, "Content-Type", "Retry-After")
-		w.WriteHeader(resp.StatusCode)
-		_, _ = w.Write(b)
-		return
-	}
-	tap := newUsageTap(c.up)
-	if isEventStream(resp) {
-		wire.SetStreamHeaders(w.Header())
-		w.WriteHeader(resp.StatusCode)
-		c.ttft = g.now().Sub(c.start)
-		err := copyEvents(w, resp.Body, tap)
-		status := resp.StatusCode
-		msg := ""
-		if err != nil && r.Context().Err() == nil {
-			status, msg = 502, "upstream stream broke: "+err.Error()
+		b, _ := io.ReadAll(io.LimitReader(body, maxErrorBody))
+		f := routing.Classify(resp.StatusCode, b, resp.Header.Get("Retry-After"))
+		ue := wire.UpstreamError(resp.StatusCode, b)
+		f.Message = ue.Message
+		g.record(c, resp.StatusCode, wire.Usage{}, "", ue.Message)
+		o := failed(f, ue)
+		if c.up == c.proto {
+			o.raw, o.rawStatus, o.rawHeader = b, resp.StatusCode, resp.Header
 		}
-		g.record(c, status, tap.usage, tap.model, msg)
-		return
+		return o
 	}
-	if c.stream {
+	if c.up == c.proto {
+		return g.passthroughReply(ctx, w, c, resp, body)
+	}
+	return g.convertReply(ctx, w, c, pr, resp, body)
+}
+
+// passthroughReply 原样写回上游的成功回复，顺带读出用量。
+func (g *Gateway) passthroughReply(ctx context.Context, w http.ResponseWriter, c *call, resp *http.Response, body io.Reader) outcome {
+	tap := newUsageTap(c.up)
+	switch {
+	case isEventStream(resp):
+		return g.passStream(ctx, w, c, resp, body, tap)
+	case c.stream:
 		// Gemini 不带 alt=sse 的流式响应是 JSON 数组：边收边转发，结束后读用量
 		copyHeader(w.Header(), resp.Header, "Content-Type")
 		w.Header().Set("X-Accel-Buffering", "no")
 		w.WriteHeader(resp.StatusCode)
-		c.ttft = g.now().Sub(c.start)
+		c.commit(g.now())
 		var buf bytes.Buffer
-		_, err := io.Copy(flushWriter{w}, io.TeeReader(resp.Body, &limitedBuffer{b: &buf, max: maxReply}))
+		_, err := io.Copy(flushWriter{w}, io.TeeReader(body, &limitedBuffer{b: &buf, max: maxReply}))
 		tap.whole(buf.Bytes())
 		status, msg := resp.StatusCode, ""
-		if err != nil && r.Context().Err() == nil {
+		if err != nil && ctx.Err() == nil {
 			status, msg = 502, "upstream stream broke: "+err.Error()
 		}
 		g.record(c, status, tap.usage, tap.model, msg)
-		return
+		return outcome{ok: status < 400, committed: true, failure: routing.Failure{Why: routing.WhyServer, Status: status, Message: msg}, ttft: c.ttft}
 	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, maxReply))
+	b, err := io.ReadAll(io.LimitReader(body, maxReply))
 	if err != nil {
-		g.record(c, 502, wire.Usage{}, "", "reading the upstream reply: "+err.Error())
-		fail(w, c.proto, &wire.Error{Status: 502, Type: wire.ErrUpstream, Message: "reading the upstream reply: " + err.Error()})
-		return
+		f, e := classifyErr(ctx, err, "reading the upstream reply")
+		g.record(c, f.Status, wire.Usage{}, "", f.Message)
+		return failed(f, e)
 	}
 	tap.whole(b)
 	copyHeader(w.Header(), resp.Header, "Content-Type")
 	w.WriteHeader(resp.StatusCode)
+	c.commit(g.now())
 	_, _ = w.Write(b)
 	g.record(c, resp.StatusCode, tap.usage, tap.model, "")
+	return outcome{ok: true, committed: true, ttft: c.ttft}
+}
+
+// passStream 原样转发上游的 SSE：先攒着，等到第一个不是错误的数据事件才开始写给客户端（之前失败
+// 可以换候选）；之后逐个事件写出，空闲时插心跳。
+func (g *Gateway) passStream(ctx context.Context, w http.ResponseWriter, c *call, resp *http.Response, body io.Reader, tap *usageTap) outcome {
+	rd := newRawEvents(body)
+	var held [][]byte
+	var out *pulse
+	defer func() {
+		if out != nil {
+			out.Close()
+		}
+	}()
+	for {
+		block, data, err := rd.next()
+		if err != nil {
+			if errors.Is(err, io.EOF) && out != nil {
+				g.record(c, resp.StatusCode, tap.usage, tap.model, "")
+				return outcome{ok: true, committed: true, ttft: c.ttft}
+			}
+			if errors.Is(err, io.EOF) {
+				err = errors.New("the stream ended before any data")
+			}
+			f, e := classifyErr(ctx, err, "upstream stream broke")
+			g.record(c, f.Status, tap.usage, tap.model, f.Message)
+			if out != nil {
+				// 已经开始输出：只能结束流（原样转发时没有转换器，客户端看到流中断）
+				return outcome{committed: true, failure: f}
+			}
+			return failed(f, e)
+		}
+		if data != nil {
+			tap.event(wire.SSE{Data: data})
+			if out == nil {
+				if e := streamErrorIn(c.up, data); e != nil {
+					f := failureOf(e)
+					g.record(c, f.Status, tap.usage, tap.model, f.Message)
+					return failed(f, e)
+				}
+			}
+		}
+		if out == nil {
+			held = append(held, block)
+			if data == nil {
+				continue
+			}
+			wire.SetStreamHeaders(w.Header())
+			w.WriteHeader(resp.StatusCode)
+			c.commit(g.now())
+			out = newPulse(w, c.proto, false)
+			for _, b := range held {
+				if _, err := out.Write(b); err != nil {
+					return outcome{committed: true, failure: routing.Failure{Why: routing.WhyCanceled, Status: 499, Message: "client went away"}}
+				}
+			}
+			held = nil
+			continue
+		}
+		if _, err := out.Write(block); err != nil {
+			g.record(c, 499, tap.usage, tap.model, "client went away")
+			return outcome{committed: true, failure: routing.Failure{Why: routing.WhyCanceled, Status: 499, Message: "client went away"}}
+		}
+	}
+}
+
+// streamErrorIn 认出流里第一个数据事件就是错误的情况（Anthropic 的 error 事件、Chat 的
+// {"error": …}、Responses 的 response.failed、Gemini 的 {"error": …}）。
+func streamErrorIn(proto wire.Proto, data []byte) *wire.Error {
+	var v struct {
+		Type     string          `json:"type"`
+		Error    json.RawMessage `json:"error"`
+		Response struct {
+			Error json.RawMessage `json:"error"`
+		} `json:"response"`
+	}
+	if json.Unmarshal(data, &v) != nil {
+		return nil
+	}
+	raw := v.Error
+	if v.Type == "response.failed" {
+		raw = v.Response.Error
+	}
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	dec := wire.For(proto).NewDecoder(wire.Target{})
+	evs, _, _ := dec.Feed(wire.SSE{Data: data})
+	for _, ev := range evs {
+		if ev.Type == wire.EvError {
+			return ev.Err
+		}
+	}
+	return wire.UpstreamError(502, data)
+}
+
+// convertReply 把上游的成功回复转换成客户端协议。
+func (g *Gateway) convertReply(ctx context.Context, w http.ResponseWriter, c *call, pr *prepared, resp *http.Response, body io.Reader) outcome {
+	if !pr.req.Stream || !isEventStream(resp) {
+		b, err := io.ReadAll(io.LimitReader(body, maxReply))
+		if err != nil {
+			f, e := classifyErr(ctx, err, "reading the upstream reply")
+			g.record(c, f.Status, wire.Usage{}, "", f.Message)
+			return failed(f, e)
+		}
+		out, perr := pr.up.ParseResponse(b, pr.t)
+		if perr != nil {
+			var we *wire.Error
+			errors.As(perr, &we)
+			f := routing.Failure{Why: routing.WhyServer, Status: 502, Message: we.Message}
+			g.record(c, 502, wire.Usage{}, "", we.Message)
+			return failed(f, we)
+		}
+		if pr.req.Stream {
+			// 要了流式、上游却回了整段 JSON：转成事件流写给客户端
+			return g.convertEvents(ctx, w, c, pr, eventSource(wire.ResponseEvents(out)))
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		c.commit(g.now())
+		_, _ = w.Write(pr.client.RenderResponse(out, pr.cl))
+		g.record(c, http.StatusOK, out.Usage, out.Model, "")
+		return outcome{ok: true, committed: true, ttft: c.ttft}
+	}
+	dec := pr.up.NewDecoder(pr.t)
+	rd := wire.NewSSEReader(body)
+	done := false
+	src := func() ([]wire.Event, error) {
+		if done {
+			return nil, io.EOF
+		}
+		ev, err := rd.Next()
+		if errors.Is(err, io.EOF) {
+			done = true
+			if c.up != wire.Gemini {
+				// Chat 的 [DONE]、Anthropic 的 message_stop、Responses 的 response.completed 都没来：
+				// 流断在了半路（Gemini 没有结束标记，读完就是结束）
+				return nil, errors.New("the stream ended before its end marker")
+			}
+			return dec.End(), nil
+		}
+		if err != nil {
+			return nil, err
+		}
+		evs, finished, _ := dec.Feed(ev)
+		if finished {
+			done = true
+			evs = append(evs, dec.End()...)
+		}
+		return evs, nil
+	}
+	return g.convertEvents(ctx, w, c, pr, src)
+}
+
+// eventSource 把一组现成的事件当作一次读完的来源。
+func eventSource(evs []wire.Event) func() ([]wire.Event, error) {
+	sent := false
+	return func() ([]wire.Event, error) {
+		if sent {
+			return nil, io.EOF
+		}
+		sent = true
+		return evs, nil
+	}
+}
+
+// convertEvents 把 IR 事件写成客户端协议的流。先攒着，出现第一段内容（或回复结束）才开始写：
+// 之前出错可以换候选。
+func (g *Gateway) convertEvents(ctx context.Context, w http.ResponseWriter, c *call, pr *prepared, next func() ([]wire.Event, error)) outcome {
+	out := newPulse(w, c.proto, c.proto == wire.Gemini && !c.geminiSSE)
+	defer out.Close()
+	sw := wire.NewSSEWriter(out)
+	sw.Array = c.proto == wire.Gemini && !c.geminiSSE
+	sw.Wrote = func() { c.commit(g.now()) }
+	enc := pr.client.NewEncoder(sw, pr.cl)
+	var (
+		held   []wire.Event
+		usage  wire.Usage
+		served string
+		live   bool
+	)
+	gone := func() outcome {
+		g.record(c, 499, usage, served, "client went away")
+		return outcome{committed: true, failure: routing.Failure{Why: routing.WhyCanceled, Status: 499, Message: "client went away"}}
+	}
+	for {
+		evs, err := next()
+		if errors.Is(err, io.EOF) {
+			break
+		}
+		if err != nil {
+			f, e := classifyErr(ctx, err, "upstream stream broke")
+			g.record(c, f.Status, usage, served, f.Message)
+			if live {
+				pr.client.StreamError(sw, e)
+				sw.Close()
+				return outcome{committed: true, failure: f}
+			}
+			return failed(f, e)
+		}
+		for _, ev := range evs {
+			switch ev.Type {
+			case wire.EvStart:
+				served = ev.Model
+			case wire.EvDone:
+				usage = ev.Usage
+			case wire.EvError:
+				f := failureOf(ev.Err)
+				g.record(c, f.Status, usage, served, f.Message)
+				if live {
+					pr.client.StreamError(sw, ev.Err)
+					sw.Close()
+					return outcome{committed: true, failure: f}
+				}
+				return failed(f, ev.Err)
+			}
+			if !live {
+				held = append(held, ev)
+				if ev.Type == wire.EvStart {
+					continue
+				}
+				live = true
+				for _, h := range held {
+					if enc.Write(h) != nil {
+						return gone()
+					}
+				}
+				held = nil
+				continue
+			}
+			if enc.Write(ev) != nil {
+				return gone()
+			}
+		}
+	}
+	if !live {
+		for _, h := range held {
+			if enc.Write(h) != nil {
+				return gone()
+			}
+		}
+	}
+	sw.Close()
+	g.record(c, http.StatusOK, usage, served, "")
+	return outcome{ok: true, committed: true, ttft: c.ttft}
+}
+
+// commit 标记已经向客户端写出内容，记首字节耗时。
+func (c *call) commit(now time.Time) {
+	if c.committed.CompareAndSwap(false, true) {
+		c.ttft = now.Sub(c.start)
+	}
 }
 
 func isEventStream(resp *http.Response) bool {
@@ -124,36 +446,43 @@ func (l *limitedBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// copyEvents 把上游的 SSE 逐行转发给客户端，每个事件结束（空行）时 flush，并把 data 交给 tap。
-func copyEvents(w http.ResponseWriter, body io.Reader, tap *usageTap) error {
-	rd := wire.NewSSEReader(&teeLines{r: body, w: w})
+// rawEvents 按空行切出 SSE 事件的原始字节（包括注释、心跳），给原样转发用：一个字节都不改。
+type rawEvents struct {
+	br *bufio.Reader
+}
+
+func newRawEvents(r io.Reader) *rawEvents { return &rawEvents{br: bufio.NewReaderSize(r, 64<<10)} }
+
+// next 返回下一个事件块的原始字节，和其中 data 行的内容（没有 data 行时为 nil）。
+func (e *rawEvents) next() (block, data []byte, err error) {
+	var buf bytes.Buffer
 	for {
-		ev, err := rd.Next()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				return nil
+		line, err := e.br.ReadBytes('\n')
+		buf.Write(line)
+		trimmed := bytes.TrimRight(line, "\r\n")
+		if v, ok := bytes.CutPrefix(trimmed, []byte("data:")); ok {
+			v = bytes.TrimPrefix(v, []byte(" "))
+			if data != nil {
+				data = append(data, '\n')
 			}
-			return err
+			data = append(append(data, []byte{}...), v...)
 		}
-		tap.event(ev)
-	}
-}
-
-// teeLines 把读到的原始字节原样写给客户端：上游的事件（包括注释、心跳）一个字节都不改。
-type teeLines struct {
-	r io.Reader
-	w http.ResponseWriter
-}
-
-func (t *teeLines) Read(p []byte) (int, error) {
-	n, err := t.r.Read(p)
-	if n > 0 {
-		if _, werr := t.w.Write(p[:n]); werr != nil {
-			return n, werr
+		if err != nil {
+			if buf.Len() > 0 && errors.Is(err, io.EOF) {
+				return buf.Bytes(), data, nil
+			}
+			return nil, nil, err
 		}
-		wire.Flush(t.w)
+		if len(trimmed) == 0 && buf.Len() > len(line) {
+			return buf.Bytes(), data, nil
+		}
+		if len(trimmed) == 0 {
+			buf.Reset() // 事件之间多余的空行
+		}
+		if buf.Len() > 64<<20 {
+			return nil, nil, io.ErrShortBuffer
+		}
 	}
-	return n, err
 }
 
 // usageTap 从原样转发的响应里读出用量和上游自报的模型。
@@ -180,7 +509,7 @@ func (t *usageTap) parse(data []byte) {
 		u, model, ok = wire.GeminiUsage(data)
 	case wire.Anthropic:
 		u, model, ok = wire.AnthropicUsage(data)
-		if ok && t.proto == wire.Anthropic {
+		if ok {
 			// 流式时 message_start 给输入、message_delta 给累计的输出；只覆盖给出的字段
 			if u.Input == 0 && u.CacheRead == 0 && u.CacheWrite == 0 {
 				u.Input, u.CacheRead, u.CacheWrite = t.usage.Input, t.usage.CacheRead, t.usage.CacheWrite
@@ -218,199 +547,4 @@ func (t *usageTap) whole(b []byte) {
 		return
 	}
 	t.parse(b)
-}
-
-// convert：客户端和上游的协议不同，parse → IR → build；回复 decode → IR → render，流式逐事件转换。
-func (g *Gateway) convert(w http.ResponseWriter, r *http.Request, c *call) {
-	client := wire.For(c.proto)
-	req, err := client.ParseRequest(c.body, g.Mem)
-	if err != nil {
-		var we *wire.Error
-		if !errors.As(err, &we) {
-			we = wire.Invalid(err.Error())
-		}
-		fail(w, c.proto, we)
-		return
-	}
-	if c.proto == wire.Gemini {
-		req.Stream = c.stream
-	}
-	if req.PreviousResponseID != "" {
-		fail(w, c.proto, wire.Invalid("previous_response_id needs the conversation stored at the upstream, and "+c.rt.canonical+
-			" is reached through another protocol ("+string(c.up)+"), so it can't be continued; send the whole conversation in input instead"))
-		return
-	}
-	if c.rt.effort != "" {
-		req.Effort = c.rt.effort
-	}
-	method := "generateContent"
-	if req.Stream {
-		method = "streamGenerateContent"
-	}
-	url := upstreamURL(c.rt.p, c.up, c.rt.model, method)
-	if c.up == wire.Gemini && req.Stream {
-		url += "?alt=sse"
-	}
-	t := wire.Target{Provider: c.rt.p.ID, Model: c.rt.model, URL: url, MaxOutput: g.maxOutput(c)}
-	up := wire.For(c.up)
-	body, err := up.BuildRequest(req, t)
-	if err != nil {
-		fail(w, c.proto, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: "building the upstream request: " + err.Error()})
-		return
-	}
-	body = mergeExtra(body, c.rt.p.ExtraBody)
-	hreq, err := g.newUpstream(r, c, url, body)
-	if err != nil {
-		fail(w, c.proto, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: err.Error()})
-		return
-	}
-	resp, e := g.send(hreq, c)
-	if e != nil {
-		g.record(c, e.Status, wire.Usage{}, "", e.Message)
-		if e.Status != 499 {
-			fail(w, c.proto, e)
-		}
-		return
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode >= 300 {
-		b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
-		ue := wire.UpstreamError(resp.StatusCode, b)
-		g.record(c, resp.StatusCode, wire.Usage{}, "", ue.Message)
-		if ra := resp.Header.Get("Retry-After"); ra != "" {
-			w.Header().Set("Retry-After", ra)
-		}
-		fail(w, c.proto, ue)
-		return
-	}
-
-	cl := wire.Client{Model: c.requested, Mem: g.Mem}
-	if c.proto == wire.Chat {
-		cl.IncludeUsage = wire.ChatIncludeUsage(c.body)
-	}
-	for _, tl := range req.Tools {
-		if tl.Custom {
-			cl.CustomTools = append(cl.CustomTools, tl.Name)
-		}
-	}
-
-	if !req.Stream || !isEventStream(resp) {
-		b, err := io.ReadAll(io.LimitReader(resp.Body, maxReply))
-		if err != nil {
-			g.record(c, 502, wire.Usage{}, "", "reading the upstream reply: "+err.Error())
-			fail(w, c.proto, &wire.Error{Status: 502, Type: wire.ErrUpstream, Message: "reading the upstream reply: " + err.Error()})
-			return
-		}
-		out, perr := up.ParseResponse(b, t)
-		if perr != nil {
-			var we *wire.Error
-			errors.As(perr, &we)
-			g.record(c, 502, wire.Usage{}, "", we.Message)
-			fail(w, c.proto, we)
-			return
-		}
-		if req.Stream {
-			// 要了流式、上游却回了整段 JSON：转成事件流写给客户端
-			g.encode(w, r, c, client, cl, wire.ResponseEvents(out), out.Usage, out.Model)
-			return
-		}
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write(client.RenderResponse(out, cl))
-		g.record(c, http.StatusOK, out.Usage, out.Model, "")
-		return
-	}
-	g.stream(w, r, c, client, cl, up, t, resp.Body)
-}
-
-// stream 把上游的流逐事件转换后写给客户端。
-func (g *Gateway) stream(w http.ResponseWriter, r *http.Request, c *call, client wire.Codec, cl wire.Client, up wire.Codec, t wire.Target, body io.Reader) {
-	sw := wire.NewSSEWriter(w)
-	sw.Array = c.proto == wire.Gemini && !c.geminiSSE
-	sw.Wrote = func() { c.ttft = g.now().Sub(c.start) }
-	enc := client.NewEncoder(sw, cl)
-	dec := up.NewDecoder(t)
-	rd := wire.NewSSEReader(body)
-	var (
-		usage  wire.Usage
-		served string
-	)
-	finish := func(status int, msg string) {
-		sw.Close()
-		g.record(c, status, usage, served, msg)
-	}
-	write := func(evs []wire.Event) (*wire.Error, bool) {
-		for _, ev := range evs {
-			switch ev.Type {
-			case wire.EvStart:
-				served = ev.Model
-			case wire.EvDone:
-				usage = ev.Usage
-			case wire.EvError:
-				return ev.Err, false
-			}
-			if err := enc.Write(ev); err != nil {
-				return nil, false // 客户端断开
-			}
-		}
-		return nil, true
-	}
-	streamFail := func(e *wire.Error) {
-		if sw.Started() {
-			client.StreamError(sw, e)
-		} else {
-			fail(w, c.proto, e)
-		}
-		finish(e.Status, e.Message)
-	}
-	for {
-		ev, err := rd.Next()
-		if err != nil {
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if r.Context().Err() != nil {
-				finish(499, "client went away")
-				return
-			}
-			streamFail(&wire.Error{Status: 502, Type: wire.ErrUpstream, Message: "upstream stream broke: " + err.Error()})
-			return
-		}
-		evs, done, _ := dec.Feed(ev)
-		if e, ok := write(evs); !ok {
-			if e != nil {
-				streamFail(e)
-			} else {
-				finish(499, "client went away")
-			}
-			return
-		}
-		if done {
-			break
-		}
-	}
-	if e, ok := write(dec.End()); !ok {
-		if e != nil {
-			streamFail(e)
-		} else {
-			finish(499, "client went away")
-		}
-		return
-	}
-	finish(http.StatusOK, "")
-}
-
-// encode 把事件写成客户端协议的流（上游没按流式回复时用）。
-func (g *Gateway) encode(w http.ResponseWriter, r *http.Request, c *call, client wire.Codec, cl wire.Client, evs []wire.Event, u wire.Usage, served string) {
-	sw := wire.NewSSEWriter(w)
-	sw.Array = c.proto == wire.Gemini && !c.geminiSSE
-	sw.Wrote = func() { c.ttft = g.now().Sub(c.start) }
-	enc := client.NewEncoder(sw, cl)
-	for _, ev := range evs {
-		if enc.Write(ev) != nil {
-			break
-		}
-	}
-	sw.Close()
-	g.record(c, http.StatusOK, u, served, "")
 }

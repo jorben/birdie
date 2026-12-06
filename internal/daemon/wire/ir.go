@@ -108,6 +108,8 @@ type Request struct {
 	Parallel *bool
 	// PreviousResponseID：Responses 的 previous_response_id。历史在上游，转到别的协议时还原不了
 	PreviousResponseID string
+	// Notes：Build 时的降级（推理状态带不回去、关掉了推理……），写进路由 trace
+	Notes []string
 }
 
 // Usage 是 token 用量。Input 包含缓存读写的部分；Reasoning 包含在 Output 里。

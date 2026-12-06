@@ -3,6 +3,7 @@ package gateway
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 
 	"github.com/jorben/birdie/internal/daemon/wire"
 )
@@ -16,16 +17,16 @@ import (
 //
 // 改过的请求体重新编码（字段按名字排序，数字原样保留，不转义 HTML 字符）；内容不变，所以不影响
 // 厂商按 token 前缀算的 prompt cache。Gemini 的请求不需要改时原样发出。
-func (g *Gateway) passthroughBody(c *call) ([]byte, *wire.Error) {
+func (g *Gateway) passthroughBody(c *call) ([]byte, []string, *wire.Error) {
 	needEdit := c.proto != wire.Gemini || c.rt.effort != "" || bytes.Contains(c.body, []byte("bd1."))
 	if !needEdit {
-		return mergeExtra(c.body, c.rt.p.ExtraBody), nil
+		return mergeExtra(c.body, c.rt.p.ExtraBody), nil, nil
 	}
 	dec := json.NewDecoder(bytes.NewReader(c.body))
 	dec.UseNumber()
 	var m map[string]any
 	if err := dec.Decode(&m); err != nil {
-		return nil, wire.Invalid("request body is not valid JSON: " + err.Error())
+		return nil, nil, wire.Invalid("request body is not valid JSON: " + err.Error())
 	}
 	if c.proto != wire.Gemini {
 		m["model"] = c.rt.model
@@ -41,16 +42,17 @@ func (g *Gateway) passthroughBody(c *call) ([]byte, *wire.Error) {
 	if e := c.rt.effort; e != "" {
 		applyEffort(m, c.proto, e)
 	}
+	var notes []string
 	if bytes.Contains(c.body, []byte("bd1.")) {
-		sanitize(m, c.proto, c.rt.p.ID)
+		notes = sanitize(m, c.proto, c.rt.p.ID)
 	}
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	if err := enc.Encode(m); err != nil {
-		return nil, wire.Invalid(err.Error())
+		return nil, nil, wire.Invalid(err.Error())
 	}
-	return mergeExtra(bytes.TrimSpace(buf.Bytes()), c.rt.p.ExtraBody), nil
+	return mergeExtra(bytes.TrimSpace(buf.Bytes()), c.rt.p.ExtraBody), notes, nil
 }
 
 // applyEffort 把模型名后缀的推理档位写进原样转发的请求（覆盖客户端自己写的）。
@@ -96,7 +98,13 @@ func applyEffort(m map[string]any, proto wire.Proto, effort string) {
 
 // sanitize 处理原样转发的对话里 bd1. 封装的推理状态：客户端换过模型时，对话里会有别的上游留下的
 // 状态，原样发给这个上游会被拒绝。来源一致的还原成上游原来的样子，否则去掉，再按上游的要求降级。
-func sanitize(m map[string]any, proto wire.Proto, provider string) {
+func sanitize(m map[string]any, proto wire.Proto, provider string) (notes []string) {
+	dropped := 0
+	defer func() {
+		if dropped > 0 {
+			notes = append(notes, fmt.Sprintf("%d reasoning block(s) from another upstream left out", dropped))
+		}
+	}()
 	switch proto {
 	case wire.Anthropic:
 		msgs, _ := m["messages"].([]any)
@@ -120,6 +128,7 @@ func sanitize(m map[string]any, proto wire.Proto, provider string) {
 					if st := wire.Unseal(sealed); st != nil {
 						restored := restoreAnthropic(st, provider)
 						if restored == nil {
+							dropped++
 							continue
 						}
 						b = restored
@@ -138,6 +147,7 @@ func sanitize(m map[string]any, proto wire.Proto, provider string) {
 		}
 		if th, _ := m["thinking"].(map[string]any); th != nil && th["type"] != "disabled" && lastNeedsThinking {
 			// 降级：带工具调用的上一轮没有推理块，开着推理会被拒绝
+			notes = append(notes, "thinking off for this request: the last tool-calling turn has no reasoning block")
 			delete(m, "thinking")
 			if oc, _ := m["output_config"].(map[string]any); oc != nil {
 				delete(oc, "effort")
@@ -154,6 +164,7 @@ func sanitize(m map[string]any, proto wire.Proto, provider string) {
 			if it["type"] == "reasoning" {
 				if st := wire.Unseal(str(it["encrypted_content"])); st != nil {
 					if !st.Matches(wire.Responses, provider) {
+						dropped++
 						continue
 					}
 					var orig map[string]any
@@ -181,6 +192,7 @@ func sanitize(m map[string]any, proto wire.Proto, provider string) {
 				if st.Matches(wire.Gemini, provider) && json.Unmarshal(st.Data, &sig) == nil && sig != "" {
 					p["thoughtSignature"] = sig
 				} else if p["functionCall"] != nil {
+					dropped++
 					p["thoughtSignature"] = wire.SkipSignature
 				} else {
 					delete(p, "thoughtSignature")
@@ -188,6 +200,7 @@ func sanitize(m map[string]any, proto wire.Proto, provider string) {
 			}
 		}
 	}
+	return notes
 }
 
 func str(v any) string {

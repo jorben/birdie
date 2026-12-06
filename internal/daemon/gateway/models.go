@@ -147,7 +147,7 @@ func (g *Gateway) countTokens(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	body, e := readBody(r)
+	body, e := readBody(w, r)
 	if e != nil {
 		fail(w, wire.Anthropic, e)
 		return
@@ -163,9 +163,9 @@ func (g *Gateway) countTokens(w http.ResponseWriter, r *http.Request) {
 	if c.rt.p.Endpoints.Anthropic != "" {
 		c.up = wire.Anthropic
 		fwd := mergeModel(body, c.rt.model)
-		req, err := g.newUpstream(r, c, c.rt.p.Endpoints.Anthropic+"/v1/messages/count_tokens", fwd)
+		req, err := g.newUpstream(r.Context(), r, c, c.rt.p.Endpoints.Anthropic+"/v1/messages/count_tokens", fwd)
 		if err == nil {
-			if resp, e := g.send(req, c); e == nil {
+			if resp, err := g.send(req, c); err == nil {
 				b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 				resp.Body.Close()
 				switch resp.StatusCode {
@@ -195,9 +195,9 @@ func (g *Gateway) geminiCountTokens(w http.ResponseWriter, r *http.Request, c *c
 	}
 	if c.rt.p.Endpoints.Gemini != "" {
 		c.up = wire.Gemini
-		req, err := g.newUpstream(r, c, upstreamURL(c.rt.p, wire.Gemini, c.rt.model, "countTokens"), c.body)
+		req, err := g.newUpstream(r.Context(), r, c, upstreamURL(c.rt.p, wire.Gemini, c.rt.model, "countTokens"), c.body)
 		if err == nil {
-			if resp, e := g.send(req, c); e == nil {
+			if resp, err := g.send(req, c); err == nil {
 				b, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBody))
 				resp.Body.Close()
 				copyHeader(w.Header(), resp.Header, "Content-Type")

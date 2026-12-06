@@ -1,22 +1,27 @@
 // Package gateway 是推理面（docs/m1/01-plan.md §7）：四种协议的路由、API Key 认证、模型名解析，
 // 然后原样转发（客户端和上游同一种协议）或经 wire 转换后转发，记用量。
 //
-// 现在每个请求只有一个候选（provider 的第一个可用 key）；多 key 候选、回退、冷却、路由策略、
-// 并发和排队、心跳、首字节前的等待上限是 W6（G4–G6）。
+// 候选、回退、冷却、亲和、并发和排队、心跳、首字节前的等待上限见 route.go 和 internal/daemon/routing
+// （§7.4 G4–G6）；路由组和 auto/<model> 是 W7。
 package gateway
 
 import (
+	"bytes"
 	"compress/gzip"
+	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/jorben/birdie/internal/daemon/auth"
 	"github.com/jorben/birdie/internal/daemon/catalog"
 	"github.com/jorben/birdie/internal/daemon/provider"
+	"github.com/jorben/birdie/internal/daemon/routing"
 	"github.com/jorben/birdie/internal/daemon/store"
 	"github.com/jorben/birdie/internal/daemon/wire"
 	"github.com/jorben/birdie/pkg/api"
@@ -39,14 +44,23 @@ type Gateway struct {
 	Log       *slog.Logger
 	// Mem 给 Chat 客户端暂存推理状态（§7.8 第 3 条）
 	Mem *wire.Memory
+	// Router 是冷却、亲和、并发、策略和 trace
+	Router *routing.Router
+	// FirstByteTimeout 是流式请求开始输出前的上限（§7.6），0 表示不限
+	FirstByteTimeout time.Duration
 	// Now 是时钟（测试用），nil 时用 time.Now
 	Now func() time.Time
 }
 
-// New 用默认的暂存上限（1 万条、6 小时）新建 Gateway。
-func New(a *auth.Auth, providers *provider.Store, cat *catalog.Catalog, usage Recorder, log *slog.Logger) *Gateway {
-	return &Gateway{Auth: a, Providers: providers, Catalog: cat, Usage: usage, Log: log, Mem: wire.NewMemory(10000, 6*time.Hour)}
+// New 用默认的暂存上限（1 万条、6 小时）新建 Gateway。router 为 nil 时用不落盘的状态。
+func New(a *auth.Auth, providers *provider.Store, cat *catalog.Catalog, usage Recorder, router *routing.Router, log *slog.Logger) *Gateway {
+	if router == nil {
+		router = routing.NewRouter(routing.LoadRests("", log), routing.LoadAffinity("", log))
+	}
+	return &Gateway{Auth: a, Providers: providers, Catalog: cat, Usage: usage, Router: router, Log: log, Mem: wire.NewMemory(10000, 6*time.Hour)}
 }
+
+func randomID() string { return store.RandomID(16) }
 
 func (g *Gateway) now() time.Time {
 	if g.Now != nil {
@@ -86,13 +100,34 @@ func (g *Gateway) authenticate(w http.ResponseWriter, r *http.Request, proto wir
 	return k, ok
 }
 
-// readBody 读请求体：限长，解 gzip。zstd 要第三方库（主 module 不引第三方依赖），返回 415。
-func readBody(r *http.Request) ([]byte, *wire.Error) {
-	var rd io.Reader = r.Body
+// bodyIdle 是读请求体时允许多久收不到一个字节（客户端停在半路，§7.4 G4）。
+var bodyIdle = 30 * time.Second
+
+// idleReader 每读到数据就把连接的读截止时间往后推 bodyIdle：慢没关系，停住了才中止。
+type idleReader struct {
+	r  io.Reader
+	rc *http.ResponseController
+}
+
+func (i idleReader) Read(p []byte) (int, error) {
+	_ = i.rc.SetReadDeadline(time.Now().Add(bodyIdle))
+	return i.r.Read(p)
+}
+
+// readBody 读请求体：限长，解 gzip，停滞时中止。zstd 要第三方库（主 module 不引第三方依赖），返回 415。
+func readBody(w http.ResponseWriter, r *http.Request) ([]byte, *wire.Error) {
+	rc := http.NewResponseController(w)
+	stalled := false
+	defer func() {
+		if !stalled {
+			_ = rc.SetReadDeadline(time.Time{})
+		}
+	}()
+	var rd io.Reader = idleReader{r: r.Body, rc: rc}
 	switch enc := strings.ToLower(strings.TrimSpace(r.Header.Get("Content-Encoding"))); enc {
 	case "", "identity":
 	case "gzip":
-		zr, err := gzip.NewReader(r.Body)
+		zr, err := gzip.NewReader(rd)
 		if err != nil {
 			return nil, wire.Invalid("request body is not valid gzip")
 		}
@@ -103,6 +138,12 @@ func readBody(r *http.Request) ([]byte, *wire.Error) {
 	}
 	b, err := io.ReadAll(io.LimitReader(rd, MaxBody+1))
 	if err != nil {
+		if errors.Is(err, os.ErrDeadlineExceeded) {
+			// 不清截止时间、关掉连接：否则写响应前服务器会接着读剩下的请求体，永远等下去
+			stalled = true
+			w.Header().Set("Connection", "close")
+			return nil, &wire.Error{Status: 408, Type: wire.ErrInvalid, Message: "the request body stopped arriving for " + bodyIdle.String()}
+		}
 		return nil, wire.Invalid("reading the request body: " + err.Error())
 	}
 	if len(b) > MaxBody {
@@ -127,7 +168,12 @@ type call struct {
 	geminiMethod string
 	geminiSSE    bool
 	// 记用量
-	routeID string
+	routeID      string
+	attemptStart time.Time
+	// committed：已经向客户端写出了内容
+	committed committedFlag
+	// notes：写进路由 trace 的降级说明
+	notes []string
 }
 
 func (g *Gateway) protocol(proto wire.Proto) http.HandlerFunc {
@@ -136,7 +182,7 @@ func (g *Gateway) protocol(proto wire.Proto) http.HandlerFunc {
 		if !ok {
 			return
 		}
-		body, e := readBody(r)
+		body, e := readBody(w, r)
 		if e != nil {
 			fail(w, proto, e)
 			return
@@ -168,7 +214,7 @@ func (g *Gateway) gemini(w http.ResponseWriter, r *http.Request) {
 		fail(w, wire.Gemini, &wire.Error{Status: 404, Type: wire.ErrNotFound, Message: "unknown Gemini method in " + r.URL.Path})
 		return
 	}
-	body, e := readBody(r)
+	body, e := readBody(w, r)
 	if e != nil {
 		fail(w, wire.Gemini, e)
 		return
@@ -196,7 +242,7 @@ func splitGeminiCall(s string) (model, method string, ok bool) {
 	return "", "", false
 }
 
-// prepare 解析模型名、检查 key 的模型限制、选上游协议和 provider key。失败时已经写好错误。
+// prepare 解析模型名、检查 key 的模型限制、选上游协议。失败时已经写好错误。
 func (g *Gateway) prepare(w http.ResponseWriter, c *call) bool {
 	rt, e := resolve(g.Providers.List(), c.requested)
 	if e != nil {
@@ -213,33 +259,15 @@ func (g *Gateway) prepare(w http.ResponseWriter, c *call) bool {
 		fail(w, c.proto, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: "provider " + rt.p.ID + " has no endpoint"})
 		return false
 	}
-	keys := rt.p.UsableKeys()
-	if len(keys) == 0 && len(rt.p.Keys) > 0 {
-		fail(w, c.proto, &wire.Error{Status: 503, Type: wire.ErrOverloaded, Message: "provider " + rt.p.ID + " has no usable key (all disabled or undecryptable)"})
-		return false
-	}
-	if len(keys) > 0 {
-		c.pkey = keys[0]
+	if keys := rt.p.UsableKeys(); len(keys) > 0 {
+		c.pkey = keys[0] // count_tokens 用；推理请求在 serve 里按候选换
 	}
 	return true
 }
 
-func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
-	c.start = g.now()
-	c.routeID = "rt_" + store.RandomID(16)
-	if !g.prepare(w, c) {
-		return
-	}
-	if c.up == c.proto {
-		g.passthrough(w, r, c)
-	} else {
-		g.convert(w, r, c)
-	}
-}
-
 // newUpstream 造发给上游的请求：provider 的自定义 header、认证、Anthropic 的版本头。
-func (g *Gateway) newUpstream(r *http.Request, c *call, url string, body []byte) (*http.Request, error) {
-	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost, url, strings.NewReader(string(body)))
+func (g *Gateway) newUpstream(ctx context.Context, r *http.Request, c *call, url string, body []byte) (*http.Request, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
@@ -269,20 +297,13 @@ func (g *Gateway) newUpstream(r *http.Request, c *call, url string, body []byte)
 	return req, nil
 }
 
-// send 发请求。连不上上游时返回 502 形状的错误。
-func (g *Gateway) send(req *http.Request, c *call) (*http.Response, *wire.Error) {
+// send 发请求。
+func (g *Gateway) send(req *http.Request, c *call) (*http.Response, error) {
 	hc, err := c.rt.p.HTTPClient()
 	if err != nil {
-		return nil, &wire.Error{Status: 502, Type: wire.ErrUpstream, Message: err.Error()}
+		return nil, err
 	}
-	resp, err := hc.Do(req)
-	if err != nil {
-		if req.Context().Err() != nil {
-			return nil, &wire.Error{Status: 499, Type: wire.ErrUpstream, Message: "client went away"}
-		}
-		return nil, &wire.Error{Status: 502, Type: wire.ErrUpstream, Message: "upstream unreachable: " + err.Error()}
-	}
-	return resp, nil
+	return hc.Do(req)
 }
 
 // maxErrorBody 是读上游错误体的上限。
@@ -293,12 +314,16 @@ func (g *Gateway) record(c *call, status int, u wire.Usage, served string, errMs
 	if g.Usage == nil {
 		return
 	}
+	start := c.attemptStart
+	if start.IsZero() {
+		start = c.start
+	}
 	rec := api.UsageRecord{
-		T: c.start.UTC(), RouteID: c.routeID, CallerKeyID: c.key.ID, CallerKeyName: c.key.Name,
+		T: start.UTC(), RouteID: c.routeID, CallerKeyID: c.key.ID, CallerKeyName: c.key.Name,
 		Protocol: string(c.proto), UpstreamProtocol: string(c.up), Stream: c.stream,
 		Provider: c.rt.p.ID, ProviderKeyID: c.pkey.ID, Requested: c.requested, Model: c.rt.model, Served: served,
 		In: u.Input, Out: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite, Reasoning: u.Reasoning,
-		LatencyMs: g.now().Sub(c.start).Milliseconds(), Status: status, Error: errMsg,
+		LatencyMs: g.now().Sub(start).Milliseconds(), Status: status, Error: errMsg,
 	}
 	if c.ttft > 0 {
 		rec.TTFTMs = c.ttft.Milliseconds()

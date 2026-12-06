@@ -281,6 +281,7 @@ func (geminiCodec) BuildRequest(req *Request, t Target) ([]byte, error) {
 					if firstCall {
 						if sig == "" {
 							sig = SkipSignature
+							req.Notes = append(req.Notes, "a function call went to "+t.Provider+" with skip_thought_signature_validator: its thought signature couldn't be carried back")
 						}
 						part["thoughtSignature"] = sig
 						sig, firstCall = "", false

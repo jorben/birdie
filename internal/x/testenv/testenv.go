@@ -43,7 +43,7 @@ var proxyVars = []string{"HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy
 
 // birdieVars are birdied's own settings: a developer's shell may set them,
 // and a test must not pick up their data directory.
-var birdieVars = []string{"BIRDIE_LISTEN", "BIRDIE_ADMIN_LISTEN", "BIRDIE_DATA_DIR", "BIRDIE_CACHE_DIR", "BIRDIE_CONTROL_SOCKET", "BIRDIE_PUBLIC_URL", "BIRDIE_ADMIN_HEADER", "BIRDIE_TRUSTED_PLUGINS", "BIRDIE_LOG_LEVEL", "BIRDIE_LOG_FILE", "BIRDIE_SHUTDOWN_TIMEOUT", "BIRDIE_CATALOG_URL"}
+var birdieVars = []string{"BIRDIE_LISTEN", "BIRDIE_ADMIN_LISTEN", "BIRDIE_DATA_DIR", "BIRDIE_CACHE_DIR", "BIRDIE_CONTROL_SOCKET", "BIRDIE_PUBLIC_URL", "BIRDIE_ADMIN_HEADER", "BIRDIE_TRUSTED_PLUGINS", "BIRDIE_LOG_LEVEL", "BIRDIE_LOG_FILE", "BIRDIE_SHUTDOWN_TIMEOUT", "BIRDIE_CATALOG_URL", "BIRDIE_FIRST_BYTE_TIMEOUT"}
 
 // Main runs the package's tests in a home of their own and exits with
 // their code.

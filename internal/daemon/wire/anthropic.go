@@ -349,6 +349,9 @@ func (anthropicCodec) BuildRequest(req *Request, t Target) ([]byte, error) {
 		// 降级（§7.8 第 4 条）：上一轮的推理带不回来时，开着推理的请求会被 Anthropic 拒绝
 		// （带工具调用的 assistant 消息必须以 thinking 块开头）；强制调用工具时也不能开推理
 		forced := choice != nil && (choice["type"] == "any" || choice["type"] == "tool")
+		if lastAssistantNeedsThinking {
+			req.Notes = append(req.Notes, "thinking off for this request: the last tool-calling turn's reasoning couldn't be carried back to "+t.Provider)
+		}
 		if !lastAssistantNeedsThinking && !forced {
 			budget = min(budget, maxTokens-1024)
 			if budget >= 1024 {

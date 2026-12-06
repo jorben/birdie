@@ -40,6 +40,8 @@ type Config struct {
 	LogLevel        slog.Level
 	LogFile         string
 	ShutdownTimeout time.Duration
+	// FirstByteTimeout 是流式请求从收到到开始输出的上限（docs/m1/01-plan.md §7.6），0 表示不限
+	FirstByteTimeout time.Duration
 
 	adminHeader, logLevel string
 	trustedErr            error
@@ -81,6 +83,11 @@ func (c *Config) BindServe(fs *flag.FlagSet, getenv Getenv) {
 		timeout = -1 // Finish 报错
 	}
 	fs.DurationVar(&c.ShutdownTimeout, "shutdown-timeout", timeout, "退出时等进行中请求的上限")
+	fbt, err := time.ParseDuration(envOr(getenv, "BIRDIE_FIRST_BYTE_TIMEOUT", "55s"))
+	if err != nil {
+		fbt = -1
+	}
+	fs.DurationVar(&c.FirstByteTimeout, "first-byte-timeout", fbt, "流式请求开始输出前（排队、换候选、等上游）的上限，超过返回 504；0 表示不限")
 	c.TrustedPlugins, c.trustedErr = parseTrusted(getenv("BIRDIE_TRUSTED_PLUGINS"))
 }
 
@@ -149,6 +156,9 @@ func (c *Config) FinishServe() error {
 	}
 	if err := c.LogLevel.UnmarshalText([]byte(c.logLevel)); err != nil {
 		errs = append(errs, fmt.Errorf("--log-level %q: want debug, info, warn or error", c.logLevel))
+	}
+	if c.FirstByteTimeout < 0 {
+		errs = append(errs, errors.New("--first-byte-timeout / BIRDIE_FIRST_BYTE_TIMEOUT: want a duration such as 55s, or 0 for no limit"))
 	}
 	if c.ShutdownTimeout < 0 {
 		errs = append(errs, errors.New("--shutdown-timeout / BIRDIE_SHUTDOWN_TIMEOUT: want a duration such as 30s"))

@@ -97,7 +97,7 @@ func newEnv(t *testing.T) *env {
 		}
 	}
 	rec := &records{}
-	gw := New(a, ps, nil, rec, log)
+	gw := New(a, ps, nil, rec, nil, log)
 	mux := http.NewServeMux()
 	gw.Register(mux)
 	srv := httptest.NewServer(mux)

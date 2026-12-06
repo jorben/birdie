@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -153,5 +154,91 @@ func TestInferenceAndUsage(t *testing.T) {
 	}
 	if err != nil || sum.Total.Requests != 4 {
 		t.Fatalf("after restart %+v %v", sum.Total, err)
+	}
+}
+
+// W6：第一个 key 被限流时换到第二个；冷却、trace、并发经管理 API 可见，SSE 推 route；
+// 冷却写进 state/rests.json，重启后还在；DELETE /rests 立即结束冷却。
+func TestRoutingThroughAdminAPI(t *testing.T) {
+	vendor := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			http.NotFound(w, r)
+			return
+		}
+		if r.Header.Get("Authorization") == "Bearer sk-limited" {
+			w.Header().Set("Retry-After", "600")
+			w.WriteHeader(429)
+			w.Write([]byte(`{"error":{"message":"rate limit per minute"}}`))
+			return
+		}
+		w.Write([]byte(`{"id":"x","model":"m","choices":[{"message":{"role":"assistant","content":"hi"},"finish_reason":"stop"}],"usage":{"prompt_tokens":5,"completion_tokens":1}}`))
+	}))
+	defer vendor.Close()
+	d := start(t, nil, Options{})
+	c, _ := d.addHeader(t, "laptop")
+	ctx := context.Background()
+	if _, err := c.CreateProvider(ctx, api.ProviderSpec{ID: "p", Endpoints: api.Endpoints{Chat: vendor.URL + "/v1"},
+		Keys: []api.ProviderKeySpec{{Name: "limited", Secret: "sk-limited"}, {Name: "good", Secret: "sk-good"}}}); err != nil {
+		t.Fatal(err)
+	}
+	key, _ := c.IssueKey(ctx, api.KeyCreate{Name: "agent"})
+	events, _ := c.Events(ctx, 0)
+	defer events.Close()
+	req, _ := http.NewRequest("POST", "http://"+d.rt.Listen+"/v1/chat/completions", strings.NewReader(`{"model":"p/m","messages":[{"role":"user","content":"hi"}]}`))
+	req.Header.Set("Authorization", "Bearer "+key.Secret)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("%d", resp.StatusCode)
+	}
+	for {
+		ev := next(t, events)
+		if ev.Type != api.EventRoute {
+			continue
+		}
+		var tr api.RouteTrace
+		json.Unmarshal(ev.Data, &tr)
+		if len(tr.Attempts) != 2 || tr.Attempts[0].Why != "rate" || tr.Attempts[1].KeyName != "good" || tr.Status != 200 {
+			t.Fatalf("route event %+v", tr)
+		}
+		break
+	}
+	routes, err := c.Routes(ctx, 10)
+	if err != nil || len(routes) != 1 || routes[0].Requested != "p/m" {
+		t.Fatalf("%+v %v", routes, err)
+	}
+	rests, err := c.Rests(ctx)
+	if err != nil || len(rests) != 1 || !rests[0].Active || rests[0].Why != "rate" || rests[0].Provider != "p" {
+		t.Fatalf("%+v %v", rests, err)
+	}
+	if conc, err := c.Concurrency(ctx); err != nil || conc.InFlight != 0 {
+		t.Fatalf("%+v %v", conc, err)
+	}
+
+	dataDir := d.cfg.DataDir
+	d.stop(t)
+	if _, err := os.Stat(filepath.Join(dataDir, "state", "rests.json")); err != nil {
+		t.Fatal(err)
+	}
+	d2 := start(t, func(cfg *config.Config) {
+		cfg.DataDir = dataDir
+		cfg.ControlSocket = filepath.Join(dataDir, "birdied.sock")
+	}, Options{})
+	c2, _ := d2.addHeader(t, "laptop2")
+	rests, _ = c2.Rests(ctx)
+	if len(rests) != 1 || !rests[0].Active {
+		t.Fatalf("after restart %+v", rests)
+	}
+	if err := c2.RemoveRest(ctx, rests[0].Key); err != nil {
+		t.Fatal(err)
+	}
+	if rests, _ = c2.Rests(ctx); len(rests) != 0 {
+		t.Fatalf("after remove %+v", rests)
+	}
+	if err := c2.RemoveRest(ctx, "p/none"); !client.IsCode(err, api.CodeNotFound) {
+		t.Fatalf("remove unknown: %v", err)
 	}
 }

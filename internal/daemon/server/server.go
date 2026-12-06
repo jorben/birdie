@@ -23,6 +23,7 @@ import (
 	"github.com/jorben/birdie/internal/daemon/gateway"
 	"github.com/jorben/birdie/internal/daemon/outbound"
 	"github.com/jorben/birdie/internal/daemon/provider"
+	"github.com/jorben/birdie/internal/daemon/routing"
 	"github.com/jorben/birdie/internal/daemon/store"
 	"github.com/jorben/birdie/internal/daemon/usage"
 	pubapi "github.com/jorben/birdie/pkg/api"
@@ -87,7 +88,11 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	}
 	defer ledger.Close() // 最后关：退出时进行中的请求结束后才写完最后的记录
 	ledger.OnRecord = func(r pubapi.UsageRecord) { bus.Publish(pubapi.EventUsage, r) }
-	gw := gateway.New(a, providers, cat, ledger, log)
+	// state/ 下的运行状态允许丢失：读不出时记日志、当作空（§4.3）
+	router := routing.NewRouter(routing.LoadRests(dir.File("state", routing.RestsFile), log), routing.LoadAffinity(dir.File("state", routing.AffinityFile), log))
+	router.Traces.OnTrace = func(t pubapi.RouteTrace) { bus.Publish(pubapi.EventRoute, t) }
+	gw := gateway.New(a, providers, cat, ledger, router, log)
+	gw.FirstByteTimeout = cfg.FirstByteTimeout
 
 	// 三个监听全部成功才开始服务，所以 /healthz 能答话时所有状态都已加载
 	ctlLn, err := control.Listen(cfg.ControlSocket)
@@ -115,13 +120,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 		Providers:  providers,
 		Catalog:    cat,
 		Usage:      ledger,
+		Router:     router,
 		Bus:        bus,
 		Log:        log,
 		InstanceID: inst.ID,
 		Info: func() pubapi.Info {
 			return pubapi.Info{
 				Version: bi.Version, APIVersion: pubapi.Version,
-				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage},
+				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage, pubapi.CapRouting},
 				InstanceID:   inst.ID, Hostname: hostname,
 				InferenceURL: InferenceURL(cfg.PublicURL, infAddr), InferenceListen: infAddr,
 				Build: bi.Build, Plugins: bi.Plugins,
@@ -171,8 +177,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	// 后台任务：模型列表每 6 小时刷新，模型目录每天更新；Daemon 退出时停止
 	bgCtx, stopBG := context.WithCancel(context.Background())
 	var bg sync.WaitGroup
-	bg.Add(3)
+	bg.Add(4)
 	go func() { defer bg.Done(); providers.Run(bgCtx) }()
+	go func() { defer bg.Done(); router.Affinity.Run(bgCtx) }() // 退出时写完 affinity.json
 	go func() { defer bg.Done(); cat.Run(bgCtx) }()
 	go func() {
 		defer bg.Done()

@@ -386,3 +386,26 @@ func (c *Client) UsageRecords(ctx context.Context, q UsageQuery) (api.UsageRecor
 	var out api.UsageRecords
 	return out, c.do(ctx, http.MethodGet, api.Prefix+"/usage/records?"+q.values().Encode(), nil, &out)
 }
+
+// Routes 读最近的路由 trace，新的在前。
+func (c *Client) Routes(ctx context.Context, limit int) ([]api.RouteTrace, error) {
+	var out []api.RouteTrace
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/routes?limit="+strconv.Itoa(limit), nil, &out)
+}
+
+// Rests 读各 key 的冷却。
+func (c *Client) Rests(ctx context.Context) ([]api.Rest, error) {
+	var out []api.Rest
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/rests", nil, &out)
+}
+
+// RemoveRest 立即结束一个 key 的冷却；key 是 Rest.Key（<provider>/<key id>）。
+func (c *Client) RemoveRest(ctx context.Context, key string) error {
+	return c.do(ctx, http.MethodDelete, api.Prefix+"/rests/"+key, nil, nil)
+}
+
+// Concurrency 读进行中和排队的请求数。
+func (c *Client) Concurrency(ctx context.Context) (api.Concurrency, error) {
+	var out api.Concurrency
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/concurrency", nil, &out)
+}

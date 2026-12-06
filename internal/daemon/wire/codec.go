@@ -265,9 +265,35 @@ func UpstreamError(status int, body []byte) *Error {
 	return &Error{Status: status, Type: TypeForStatus(status), Message: "upstream: " + msg}
 }
 
-// StreamErrorEvent 从流里的错误对象造 EvError。
+// streamError 从流里的错误对象造 EvError：按错误里的 type / status / code 选状态码，gateway 据此
+// 决定换不换候选（Anthropic 的 overloaded_error、rate_limit_error 等）。
 func streamError(raw json.RawMessage) Event {
-	return Event{Type: EvError, Err: &Error{Status: 502, Type: ErrUpstream, Message: "upstream: " + upstreamMessage(mustJSON(map[string]json.RawMessage{"error": raw}))}}
+	var v struct {
+		Type    string          `json:"type"`
+		Status  json.RawMessage `json:"status"`
+		Code    json.RawMessage `json:"code"`
+		Message string          `json:"message"`
+	}
+	_ = json.Unmarshal(raw, &v)
+	hint := strings.ToLower(v.Type + " " + rawString(v.Status) + " " + rawString(v.Code))
+	status := 502
+	switch {
+	case strings.Contains(hint, "overload") || strings.Contains(hint, "unavailable"):
+		status = 529
+	case strings.Contains(hint, "rate") || strings.Contains(hint, "resource_exhausted") || strings.Contains(hint, "429"):
+		status = 429
+	case strings.Contains(hint, "auth") || strings.Contains(hint, "401"):
+		status = 401
+	case strings.Contains(hint, "permission") || strings.Contains(hint, "403"):
+		status = 403
+	case strings.Contains(hint, "invalid") || strings.Contains(hint, "400"):
+		status = 400
+	}
+	msg := v.Message
+	if msg == "" {
+		msg = upstreamMessage(mustJSON(map[string]json.RawMessage{"error": raw}))
+	}
+	return Event{Type: EvError, Err: &Error{Status: status, Type: TypeForStatus(status), Message: "upstream: " + msg}}
 }
 
 // ChatIncludeUsage 报告 Chat 请求是否要了 stream_options.include_usage。
@@ -281,7 +307,7 @@ func ChatIncludeUsage(body []byte) bool {
 }
 
 // EstimateTokens 粗估请求的输入 token 数（count_tokens 的上游不支持计数时用，docs/m1/01-plan.md
-// §7.4 G6 会换成更好的估算）：文本按 3 字节一个 token（英文偏高、中文接近），图片按 1500 个。
+// §7.4 G6；需要时可以换成按模型的分词器）：文本按 3 字节一个 token（英文偏高、中文接近），图片按 1500 个。
 // 宁可偏高：Agent 用它决定什么时候压缩上下文。
 func EstimateTokens(req *Request) int {
 	n := len(req.System)
