@@ -42,9 +42,7 @@
 
 ## 已知的限制
 
-- 每个请求只有一个候选（provider 的第一个可用 key），没有回退、冷却和并发控制，这些是 W6。
-- 流式没有心跳，首字节前没有等待上限，也是 W6。
+- 回退、冷却、并发、心跳、首字节前的等待上限已在 W6 完成，见 [../subsystems/routing.md](../subsystems/routing.md)。
 - 不支持 zstd 压缩的请求体，返回 415。
 - `count_tokens` 的估算很粗，按 3 字节一个 token 计。
-- 推理状态的降级没有写进路由 trace（trace 是 W6）。
 - 账本暂不按保留期清理，等 `/settings`。

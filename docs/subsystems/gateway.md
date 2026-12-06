@@ -1,6 +1,6 @@
 # 子系统：推理面与协议转换
 
-> 代码：`internal/daemon/gateway`（HTTP、模型名解析、转发）、`internal/daemon/wire`（IR 与四种协议的转换）。依据：[M1 计划](../m1/01-plan.md) §7。范围是 G1–G3；候选、回退、冷却、并发、心跳、首字节前的等待上限是 W6（G4–G6），路由组和 `auto/` 是 W7。
+> 代码：`internal/daemon/gateway`（HTTP、模型名解析、转发）、`internal/daemon/wire`（IR 与四种协议的转换）。依据：[M1 计划](../m1/01-plan.md) §7。候选、回退、冷却、亲和、并发、心跳、首字节前的等待上限见 [routing.md](routing.md)；路由组和 `auto/` 是 W7。
 
 ## 路由
 
@@ -91,7 +91,7 @@ IR 只保留四种协议共有的部分：文本、图片（base64 或 URL）、
 - Responses 上游：`store: false` 时 reasoning 项本来就是可选的，不需要处理；
 - Chat 上游：不处理。DeepSeek 推理模式下缺 `reasoning_content` 会被拒绝，遇到后再加。
 
-路由 trace 是 W6 的内容，降级暂时不记录。
+降级的说明会写进路由 trace 的 `notes`。
 
 **原样转发时的清理**：客户端在对话中途换过模型，对话里就可能有 `bd1.` 状态。Anthropic 透传时按来源还原或去掉 thinking 块（去掉之后按上面的规则关推理）；Responses 透传时还原或去掉 reasoning 项；Gemini 透传时还原签名，或者换成 `skip_thought_signature_validator`。
 
