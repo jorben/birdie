@@ -64,6 +64,10 @@ type Provider struct {
 	CreatedAt         time.Time         `json:"createdAt"`
 	UpdatedAt         time.Time         `json:"updatedAt"`
 
+	// Plugin 不为空时这是插件宿主给 gateway 的表示（account.Manager.Providers）：每个 key 是一个订阅
+	// 账号，请求经插件的 Do 发出，不走 Endpoints。不落盘
+	Plugin string `json:"-"`
+
 	proxy              string // 解密后的代理地址
 	proxyUndecryptable bool
 }

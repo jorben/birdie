@@ -14,7 +14,19 @@ import (
 	"github.com/jorben/birdie/internal/daemon/routing"
 	"github.com/jorben/birdie/internal/daemon/wire"
 	"github.com/jorben/birdie/internal/x/stall"
+	"github.com/jorben/birdie/pkg/plugin"
 )
+
+// pluginHeaders 是交给插件的客户端请求头：只有插件可能用到的几个，不含客户端的 API Key。
+func pluginHeaders(h http.Header) http.Header {
+	out := http.Header{}
+	for _, k := range append([]string{"anthropic-beta", "anthropic-version", "User-Agent"}, routing.SessionHeaders...) {
+		if v := h.Values(k); len(v) > 0 {
+			out[http.CanonicalHeaderKey(k)] = v
+		}
+	}
+	return out
+}
 
 // maxReply 是非流式回复的上限。
 const maxReply = 64 << 20
@@ -93,11 +105,18 @@ func (g *Gateway) attempt(ctx context.Context, w http.ResponseWriter, r *http.Re
 		actx, watch = stall.Start(ctx, streamIdle)
 		defer watch.Stop()
 	}
-	req, err := g.newUpstream(actx, r, c, pr.url, pr.body)
-	if err != nil {
-		return failed(routing.Failure{Why: routing.WhyInvalid, Status: 500, Message: err.Error()}, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: err.Error()})
+	var resp *http.Response
+	var err error
+	if c.rt.p.Plugin != "" {
+		resp, err = g.Plugins.Do(actx, c.rt.p.Plugin, c.pkey.ID, &plugin.Request{Model: c.rt.model, Stream: c.stream, Body: pr.body, Header: pluginHeaders(r.Header)})
+	} else {
+		var req *http.Request
+		req, err = g.newUpstream(actx, r, c, pr.url, pr.body)
+		if err != nil {
+			return failed(routing.Failure{Why: routing.WhyInvalid, Status: 500, Message: err.Error()}, &wire.Error{Status: 500, Type: wire.ErrUpstream, Message: err.Error()})
+		}
+		resp, err = g.send(req, c)
 	}
-	resp, err := g.send(req, c)
 	if err != nil {
 		f, e := classifyErr(ctx, err, "upstream unreachable")
 		g.record(c, f.Status, wire.Usage{}, "", f.Message)

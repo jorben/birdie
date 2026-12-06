@@ -24,7 +24,8 @@ import (
 	"github.com/jorben/birdie/pkg/client"
 )
 
-var bin string
+// bin 是纯净版 birdied；fakeBin 是编进了测试插件的 birdied（test/fakeplugin/cmd/birdied-fake）。
+var bin, fakeBin string
 
 func TestMain(m *testing.M) {
 	os.Exit(testenv.Run(&mainWrapper{m}))
@@ -44,11 +45,17 @@ func (w *mainWrapper) Run() int {
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
-	cmd := exec.Command("go", "build", "-o", bin, "github.com/jorben/birdie/cmd/birdied")
-	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
-	if err := cmd.Run(); err != nil {
-		fmt.Fprintln(os.Stderr, "build birdied:", err)
-		return 1
+	fakeBin = filepath.Join(dir, "birdied-fake")
+	if runtime.GOOS == "windows" {
+		fakeBin += ".exe"
+	}
+	for out, pkg := range map[string]string{bin: "github.com/jorben/birdie/cmd/birdied", fakeBin: "github.com/jorben/birdie/test/fakeplugin/cmd/birdied-fake"} {
+		cmd := exec.Command("go", "build", "-o", out, pkg)
+		cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+		if err := cmd.Run(); err != nil {
+			fmt.Fprintln(os.Stderr, "build", pkg+":", err)
+			return 1
+		}
 	}
 	return w.m.Run()
 }
@@ -108,8 +115,15 @@ func shortDir(t *testing.T) string {
 
 func start(t *testing.T, dir string) *daemon {
 	t.Helper()
+	return startWith(t, bin, dir, nil)
+}
+
+// startWith 用二进制 binPath 启动，env 加在当前环境之后。
+func startWith(t *testing.T, binPath, dir string, env []string) *daemon {
+	t.Helper()
 	d := &daemon{t: t, dir: dir, log: &syncBuffer{}, exited: make(chan struct{})}
-	d.cmd = exec.Command(bin, "serve", "--data-dir", dir, "--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--log-level", "debug", "--catalog-url", "off")
+	d.cmd = exec.Command(binPath, "serve", "--data-dir", dir, "--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--log-level", "debug", "--catalog-url", "off")
+	d.cmd.Env = append(os.Environ(), env...)
 	d.cmd.Stdout, d.cmd.Stderr = d.log, d.log
 	if err := d.cmd.Start(); err != nil {
 		t.Fatal(err)

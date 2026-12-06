@@ -34,8 +34,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "version":
 		return runVersion(args, stdout, stderr)
 	case "plugins":
-		fmt.Fprintln(stderr, "birdied plugins: not implemented yet (M1 W10)")
-		return 1
+		return runPlugins(args, stdout, stderr)
 	case "help":
 		usage(stdout)
 		return 0

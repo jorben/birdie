@@ -177,6 +177,8 @@ type Error struct {
 	Status  int
 	Type    string // 见 Err* 常量
 	Message string
+	// Code 是 birdie 自己的错误码（plugin_unconfirmed 等），Chat / Responses 的错误体里写进 code
+	Code string
 }
 
 func (e *Error) Error() string { return e.Message }

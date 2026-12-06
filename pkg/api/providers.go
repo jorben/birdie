@@ -163,7 +163,7 @@ type PresetRegion struct {
 // Model 是 GET /api/v1/models 里的一个可选模型，带目录元数据。
 type Model struct {
 	ID        string   `json:"id"`                  // 客户端请求时写的名字，如 deepseek/deepseek-v4-pro
-	Kind      string   `json:"kind"`                // "provider"（W7 起还有 group、auto，W10 起有 plugin）
+	Kind      string   `json:"kind"`                // "provider" 或 "plugin"（W7 起还有 group、auto）
 	Provider  string   `json:"provider,omitempty"`  // provider id
 	Upstream  string   `json:"upstream,omitempty"`  // 发给上游的模型 id
 	Name      string   `json:"name,omitempty"`      // 显示名

@@ -492,7 +492,10 @@ func chatErrorType(t string) string {
 
 func (chatCodec) RenderError(e *Error) []byte {
 	code := any(nil)
-	if e.Type == ErrNotFound {
+	switch {
+	case e.Code != "":
+		code = e.Code
+	case e.Type == ErrNotFound:
 		code = "model_not_found"
 	}
 	return mustJSON(map[string]any{"error": map[string]any{"message": e.Message, "type": chatErrorType(e.Type), "code": code}})

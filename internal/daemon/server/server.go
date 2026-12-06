@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jorben/birdie/internal/daemon/account"
 	"github.com/jorben/birdie/internal/daemon/api"
 	"github.com/jorben/birdie/internal/daemon/auth"
 	"github.com/jorben/birdie/internal/daemon/buildinfo"
@@ -77,6 +78,17 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	bus := events.New()
 	defer bus.Close()
 	providers.OnChange = func() { bus.Publish(pubapi.EventConfigChanged, pubapi.ConfigChanged{Resource: "providers"}) }
+	// 插件宿主（docs/m1/01-plan.md §9.2）：注册有问题、两个模块注册了同一个 id 时拒绝启动（D24）
+	plugins, err := account.New(account.Options{
+		DataDir: dir.Path(), Sealer: sealer, Log: log, Trusted: cfg.TrustedPlugins,
+		ProviderExists: func(id string) bool { _, ok := providers.Get(id); return ok },
+		Publish:        bus.Publish,
+	})
+	if err != nil {
+		return err
+	}
+	defer plugins.Close()
+	providers.Reserved = plugins.Registered
 	catalogClient, err := outbound.Client("")
 	if err != nil {
 		return err
@@ -93,6 +105,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	router.Traces.OnTrace = func(t pubapi.RouteTrace) { bus.Publish(pubapi.EventRoute, t) }
 	gw := gateway.New(a, providers, cat, ledger, router, log)
 	gw.FirstByteTimeout = cfg.FirstByteTimeout
+	gw.Plugins = plugins
 
 	// 三个监听全部成功才开始服务，所以 /healthz 能答话时所有状态都已加载
 	ctlLn, err := control.Listen(cfg.ControlSocket)
@@ -121,16 +134,17 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 		Catalog:    cat,
 		Usage:      ledger,
 		Router:     router,
+		Plugins:    plugins,
 		Bus:        bus,
 		Log:        log,
 		InstanceID: inst.ID,
 		Info: func() pubapi.Info {
 			return pubapi.Info{
 				Version: bi.Version, APIVersion: pubapi.Version,
-				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage, pubapi.CapRouting},
+				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels, pubapi.CapUsage, pubapi.CapRouting, pubapi.CapPlugins, pubapi.CapAccounts},
 				InstanceID:   inst.ID, Hostname: hostname,
 				InferenceURL: InferenceURL(cfg.PublicURL, infAddr), InferenceListen: infAddr,
-				Build: bi.Build, Plugins: bi.Plugins,
+				Build: bi.Build, Plugins: plugins.Builds(),
 			}
 		},
 		Version: func() pubapi.ControlVersion {
@@ -167,6 +181,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	log.Info("birdied started",
 		"version", bi.Version, "build", bi.Build, "instance", inst.ID,
 		"inference", infAddr, "admin", admAddr, "control", cfg.ControlSocket, "data", dir.Path())
+	plugins.LogStartup()
 	if cfg.PublicURL == "" && InferenceURL("", infAddr) == "" {
 		log.Info("the inference plane listens on all addresses and --public-url is not set; clients must be told the address to use")
 	}
@@ -177,8 +192,9 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	// 后台任务：模型列表每 6 小时刷新，模型目录每天更新；Daemon 退出时停止
 	bgCtx, stopBG := context.WithCancel(context.Background())
 	var bg sync.WaitGroup
-	bg.Add(4)
+	bg.Add(5)
 	go func() { defer bg.Done(); providers.Run(bgCtx) }()
+	go func() { defer bg.Done(); plugins.Run(bgCtx) }()
 	go func() { defer bg.Done(); router.Affinity.Run(bgCtx) }() // 退出时写完 affinity.json
 	go func() { defer bg.Done(); cat.Run(bgCtx) }()
 	go func() {

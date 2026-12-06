@@ -17,7 +17,7 @@ import (
 // allowedModels 是调用方 key 允许使用的模型（§7.1：推理面的 /v1/models 只列这些，只列规范名）。
 func (g *Gateway) allowedModels(k auth.Key) []api.Model {
 	var out []api.Model
-	for _, m := range models.List(g.Providers.List(), g.Catalog) {
+	for _, m := range models.List(g.allProviders(), g.Catalog) {
 		if k.Allows(m.ID) {
 			out = append(out, m)
 		}
@@ -160,7 +160,7 @@ func (g *Gateway) countTokens(w http.ResponseWriter, r *http.Request) {
 	if !g.prepare(w, c) {
 		return
 	}
-	if c.rt.p.Endpoints.Anthropic != "" {
+	if c.rt.p.Endpoints.Anthropic != "" && c.rt.p.Plugin == "" {
 		c.up = wire.Anthropic
 		fwd := mergeModel(body, c.rt.model)
 		req, err := g.newUpstream(r.Context(), r, c, c.rt.p.Endpoints.Anthropic+"/v1/messages/count_tokens", fwd)
@@ -193,7 +193,7 @@ func (g *Gateway) geminiCountTokens(w http.ResponseWriter, r *http.Request, c *c
 	if !g.prepare(w, c) {
 		return
 	}
-	if c.rt.p.Endpoints.Gemini != "" {
+	if c.rt.p.Endpoints.Gemini != "" && c.rt.p.Plugin == "" {
 		c.up = wire.Gemini
 		req, err := g.newUpstream(r.Context(), r, c, upstreamURL(c.rt.p, wire.Gemini, c.rt.model, "countTokens"), c.body)
 		if err == nil {

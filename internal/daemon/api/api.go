@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jorben/birdie/internal/daemon/account"
 	"github.com/jorben/birdie/internal/daemon/auth"
 	"github.com/jorben/birdie/internal/daemon/catalog"
 	"github.com/jorben/birdie/internal/daemon/events"
@@ -37,6 +38,7 @@ type Server struct {
 	Catalog   *catalog.Catalog
 	Usage     *usage.Ledger
 	Router    *routing.Router
+	Plugins   *account.Manager // 插件宿主；纯净版里没有插件，仍然非 nil
 	Bus       *events.Bus
 	Log       *slog.Logger
 	// Info 生成 GET /info 的响应（AdminGroup 由 handler 填）。
@@ -98,6 +100,16 @@ func (s *Server) AdminHandler() http.Handler {
 	route("GET "+p+"/rests", s.listRests)
 	route("DELETE "+p+"/rests/{key...}", s.removeRest)
 	route("GET "+p+"/concurrency", s.concurrency)
+	route("GET "+p+"/plugins", s.listPlugins)
+	route("GET "+p+"/plugins/{id}", s.getPlugin)
+	route("PUT "+p+"/plugins/{id}", s.updatePlugin)
+	route("GET "+p+"/accounts", s.listAccounts)
+	route("POST "+p+"/accounts/authorize", s.authorize)
+	route("POST "+p+"/accounts/authorize/{authId}/paste", s.pasteAuth)
+	route("DELETE "+p+"/accounts/authorize/{authId}", s.cancelAuth)
+	route("GET "+p+"/accounts/{id}", s.getAccount)
+	route("PUT "+p+"/accounts/{id}/settings", s.setAccountSettings)
+	route("DELETE "+p+"/accounts/{id}", s.deleteAccount)
 	inner.HandleFunc("/", notFound)
 
 	outer := http.NewServeMux()
@@ -129,6 +141,8 @@ func (s *Server) ControlHandler() http.Handler {
 	mux.HandleFunc("POST "+p+"/admin-headers", local(s.addHeader))
 	mux.HandleFunc("POST "+p+"/admin-headers/{name}/rotate", local(s.rotateHeader))
 	mux.HandleFunc("DELETE "+p+"/admin-headers/{name}", local(s.removeHeader))
+	mux.HandleFunc("GET "+p+"/plugins", local(s.listPlugins))
+	mux.HandleFunc("PUT "+p+"/plugins/{id}", local(s.updatePlugin))
 	mux.HandleFunc("/", notFound)
 	return s.logged(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set(api.ControlProtocolHeader, api.ControlProtocol)

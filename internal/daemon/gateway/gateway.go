@@ -18,6 +18,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jorben/birdie/internal/daemon/account"
 	"github.com/jorben/birdie/internal/daemon/auth"
 	"github.com/jorben/birdie/internal/daemon/catalog"
 	"github.com/jorben/birdie/internal/daemon/provider"
@@ -46,6 +47,8 @@ type Gateway struct {
 	Mem *wire.Memory
 	// Router 是冷却、亲和、并发、策略和 trace
 	Router *routing.Router
+	// Plugins 是插件宿主：插件账号作为候选进入同一条链路（docs/m1/01-plan.md §9.2），可以为 nil
+	Plugins *account.Manager
 	// FirstByteTimeout 是流式请求开始输出前的上限（§7.6），0 表示不限
 	FirstByteTimeout time.Duration
 	// Now 是时钟（测试用），nil 时用 time.Now
@@ -244,7 +247,11 @@ func splitGeminiCall(s string) (model, method string, ok bool) {
 
 // prepare 解析模型名、检查 key 的模型限制、选上游协议。失败时已经写好错误。
 func (g *Gateway) prepare(w http.ResponseWriter, c *call) bool {
-	rt, e := resolve(g.Providers.List(), c.requested)
+	if e := g.pluginBlocked(c.requested); e != nil {
+		fail(w, c.proto, e)
+		return false
+	}
+	rt, e := resolve(g.allProviders(), c.requested)
 	if e != nil {
 		fail(w, c.proto, e)
 		return false
@@ -328,7 +335,10 @@ func (g *Gateway) record(c *call, status int, u wire.Usage, served string, errMs
 	if c.ttft > 0 {
 		rec.TTFTMs = c.ttft.Milliseconds()
 	}
-	if status < 400 {
+	if c.rt.p.Plugin != "" {
+		// 订阅账号：记 token 不计价（不是按 token 付费）
+		rec.Account = c.pkey.Name
+	} else if status < 400 {
 		rec.Cost = g.cost(c, u)
 	}
 	g.Usage.Record(rec)
@@ -392,4 +402,33 @@ func mergeExtra(body []byte, extra json.RawMessage) []byte {
 		return body
 	}
 	return b
+}
+
+// allProviders 是 provider 加上可用插件的表示（id 和 provider 冲突的插件不在其中，provider 优先）。
+func (g *Gateway) allProviders() []*provider.Provider {
+	ps := g.Providers.List()
+	return append(ps, g.Plugins.Providers()...)
+}
+
+// pluginBlocked：模型名的前缀是插件 id、而插件还不能服务时，给出明确的错误（D26）：未确认返回
+// plugin_unconfirmed，关掉了返回 404，加载失败返回 503。和 provider 冲突时 provider 优先，不拦。
+func (g *Gateway) pluginBlocked(name string) *wire.Error {
+	id, _, ok := strings.Cut(name, "/")
+	if !ok {
+		return nil
+	}
+	status, ok := g.Plugins.Status(id)
+	if !ok {
+		return nil
+	}
+	switch status {
+	case api.PluginUnconfirmed:
+		return &wire.Error{Status: 403, Type: wire.ErrPermission, Code: api.CodePluginUnconfirmed,
+			Message: "plugin " + id + " hasn't been confirmed by the owner of this birdied (plugin_unconfirmed)"}
+	case api.PluginDisabled:
+		return &wire.Error{Status: 404, Type: wire.ErrNotFound, Code: api.CodePluginDisabled, Message: "plugin " + id + " is turned off"}
+	case api.PluginError:
+		return &wire.Error{Status: 503, Type: wire.ErrOverloaded, Code: api.CodePluginError, Message: "plugin " + id + " failed to load; see the birdied log"}
+	}
+	return nil
 }

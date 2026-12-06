@@ -409,3 +409,61 @@ func (c *Client) Concurrency(ctx context.Context) (api.Concurrency, error) {
 	var out api.Concurrency
 	return out, c.do(ctx, http.MethodGet, api.Prefix+"/concurrency", nil, &out)
 }
+
+// Plugins 列出编进来的插件。
+func (c *Client) Plugins(ctx context.Context) ([]api.Plugin, error) {
+	var out []api.Plugin
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/plugins", nil, &out)
+}
+
+// Plugin 读一个插件。
+func (c *Client) Plugin(ctx context.Context, id string) (api.Plugin, error) {
+	var out api.Plugin
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/plugins/"+url.PathEscape(id), nil, &out)
+}
+
+// UpdatePlugin 确认插件（带上要确认的模块和版本）或打开 / 关掉它。
+func (c *Client) UpdatePlugin(ctx context.Context, id string, u api.PluginUpdate) (api.Plugin, error) {
+	var out api.Plugin
+	return out, c.do(ctx, http.MethodPut, api.Prefix+"/plugins/"+url.PathEscape(id), u, &out)
+}
+
+// Accounts 列出订阅账号。
+func (c *Client) Accounts(ctx context.Context) ([]api.Account, error) {
+	var out []api.Account
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/accounts", nil, &out)
+}
+
+// Account 读一个订阅账号。
+func (c *Client) Account(ctx context.Context, id string) (api.Account, error) {
+	var out api.Account
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/accounts/"+url.PathEscape(id), nil, &out)
+}
+
+// Authorize 发起新授权；req.Account 是要重新授权的账号。返回的 URL 一定是 https://。
+func (c *Client) Authorize(ctx context.Context, req api.AuthorizeRequest) (api.AuthStart, error) {
+	var out api.AuthStart
+	return out, c.do(ctx, http.MethodPost, api.Prefix+"/accounts/authorize", req, &out)
+}
+
+// PasteAuth 提交 paste 方式里用户粘贴的回调地址或授权码。
+func (c *Client) PasteAuth(ctx context.Context, authID, input string) (api.AuthResult, error) {
+	var out api.AuthResult
+	return out, c.do(ctx, http.MethodPost, api.Prefix+"/accounts/authorize/"+url.PathEscape(authID)+"/paste", api.AuthPaste{Input: input}, &out)
+}
+
+// CancelAuth 取消一次授权。
+func (c *Client) CancelAuth(ctx context.Context, authID string) error {
+	return c.do(ctx, http.MethodDelete, api.Prefix+"/accounts/authorize/"+url.PathEscape(authID), nil, nil)
+}
+
+// SetAccountSettings 保存账号设置；s.Revision 必须是读到的值。
+func (c *Client) SetAccountSettings(ctx context.Context, id string, s api.AccountSettings) (api.Account, error) {
+	var out api.Account
+	return out, c.do(ctx, http.MethodPut, api.Prefix+"/accounts/"+url.PathEscape(id)+"/settings", s, &out)
+}
+
+// DeleteAccount 删除订阅账号。
+func (c *Client) DeleteAccount(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, api.Prefix+"/accounts/"+url.PathEscape(id), nil, nil)
+}

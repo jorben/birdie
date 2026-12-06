@@ -23,7 +23,7 @@ type route struct {
 //  4. 都不是：404。
 //
 // 推理档位后缀（:none / :low / :medium / :high / :off）先按完整的名字找一遍，找不到再拆掉后缀找，
-// 所以模型 id 本身以 :low 结尾时完全匹配优先。路由组、auto/<model>（W7）和插件（W10）以后加进来；
+// 所以模型 id 本身以 :low 结尾时完全匹配优先。插件以宿主给的 provider 表示参与解析（provider 优先）；路由组、auto/<model> 是 W7；
 // 现在裸模型名有多个 provider 提供时取顺序上的第一个。
 func resolve(providers []*provider.Provider, name string) (route, *wire.Error) {
 	base, effort := name, ""

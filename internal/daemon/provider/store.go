@@ -42,7 +42,7 @@ type Store struct {
 
 	// OnChange 在 provider 增删改、模型列表变化后调用（发 SSE），可以为 nil。
 	OnChange func()
-	// Reserved 报告 id 是否被别的东西占用（W10 起是插件 id），可以为 nil。
+	// Reserved 报告 id 是否被别的东西占用（编进来的插件 id，account.Manager.Registered），可以为 nil。
 	Reserved func(id string) bool
 	// CanDelete 在删除前检查（W7 起检查路由组引用），可以为 nil。
 	CanDelete func(id string) error

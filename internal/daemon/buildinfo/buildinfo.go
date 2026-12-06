@@ -22,12 +22,12 @@ type Info struct {
 	Version   string
 	Build     string // api.BuildOfficial 或 api.BuildCustom
 	GoVersion string
-	Plugins   []api.PluginBuild // M1 W10 起由插件注册表填写
+	// 编进来的插件模块由插件宿主列出（account.Manager.Builds），它知道哪些模块注册了插件
 }
 
 // Read 读本二进制的构建信息。
 func Read() Info {
-	b := Info{Version: Version, Build: api.BuildOfficial, Plugins: []api.PluginBuild{}}
+	b := Info{Version: Version, Build: api.BuildOfficial}
 	if bi, ok := debug.ReadBuildInfo(); ok {
 		b.GoVersion = bi.GoVersion
 		if bi.Main.Path != "" && bi.Main.Path != MainModule {

@@ -121,7 +121,7 @@ func (s *Server) refreshProviderModels(w http.ResponseWriter, r *http.Request, c
 }
 
 func (s *Server) listModels(w http.ResponseWriter, r *http.Request, c caller) {
-	writeJSON(w, http.StatusOK, models.List(s.Providers.List(), s.Catalog))
+	writeJSON(w, http.StatusOK, models.List(append(s.Providers.List(), s.Plugins.Providers()...), s.Catalog))
 }
 
 func (s *Server) catalogStatus(w http.ResponseWriter, r *http.Request, c caller) {

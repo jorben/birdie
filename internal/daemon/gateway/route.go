@@ -56,7 +56,7 @@ func candidates(p *provider.Provider) []routing.Cand {
 			out = append(out, routing.Cand{Key: routing.CandKey(p.ID, k.ID), Provider: p.ID, KeyID: k.ID, KeyName: k.Name, Index: i})
 		}
 	}
-	if len(out) == 0 && len(p.Keys) == 0 {
+	if len(out) == 0 && len(p.Keys) == 0 && p.Plugin == "" {
 		out = append(out, routing.Cand{Key: routing.CandKey(p.ID, ""), Provider: p.ID})
 	}
 	return out
@@ -109,7 +109,11 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *call) {
 
 	cands := candidates(p)
 	if len(cands) == 0 {
-		fail(w, c.proto, &wire.Error{Status: 503, Type: wire.ErrOverloaded, Message: "provider " + p.ID + " has no usable key (all disabled or undecryptable)"})
+		msg := "provider " + p.ID + " has no usable key (all disabled or undecryptable)"
+		if p.Plugin != "" {
+			msg = "plugin " + p.ID + " has no ready account; authorize one (POST /api/v1/accounts/authorize)"
+		}
+		fail(w, c.proto, &wire.Error{Status: 503, Type: wire.ErrOverloaded, Message: msg})
 		return
 	}
 	session := routing.SessionID(r.Header, c.body)

@@ -3,6 +3,7 @@ name: CI
 on:
   push:
     branches: [master]
+    tags: ["v*"]
   pull_request:
 
 permissions:
@@ -41,6 +42,11 @@ jobs:
         run: go vet ./...
       - name: go test
         run: go test -race ./...
+      - name: test plugin module (test/fakeplugin)
+        # 测试专用插件是独立 module，./... 不包含它（test/e2e 会编译它的 main）
+        run: |
+          go vet ./test/fakeplugin/...
+          go test -race ./test/fakeplugin/...
 
   plugin-module:
     # pkg/plugin 脱离 go.work 单独测试，确认它真的独立（D23）
@@ -82,7 +88,10 @@ jobs:
       - name: build birdied and birdie-build
         run: go build -trimpath -o out/ ./cmd/birdied ./cmd/birdie-build
       - name: build without go.work
-        # 发版时主 module 不能依赖 go.work（docs/m1/01-plan.md §9.4）
+        # 发版时主 module 不能依赖 go.work（docs/m1/01-plan.md §9.4）。开发期间主 module require 的是
+        # pkg/plugin v0.0.0，由 go.work 解析，脱离 go.work 编不过；所以只在推 tag（发版）时检查：
+        # 先打 pkg/plugin 的 tag、改 go.mod，再打主仓库的 tag
+        if: startsWith(github.ref, 'refs/tags/')
         env:
           GOWORK: "off"
         run: go build ./...
