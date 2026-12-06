@@ -24,7 +24,10 @@
 - **Claude Code → Responses 上游**（转换）：多轮工具调用，开着推理，通过。第一次跑时第 3 轮 400（reasoning 项的 `summary` 多了空字段），已修复，见 [08-acceptance.md](08-acceptance.md) §2。
 - **Codex CLI → Responses 上游**（原样转发）：读文件、改文件，通过；没有发 `previous_response_id`。
 
-下面四项里还缺“经只有 Chat 协议的 provider”的两项和 Gemini CLI。
+- **Claude Code → 只有 Chat 协议的上游**（本机 magpie 的 `group/deepseek-v4-1-flash`，birdie 里的 provider 只配了 Chat 端点），开着推理：多轮工具调用通过（G2）。
+- **Codex CLI → 只有 Chat 协议的上游**：用 `apply_patch` 修两处 bug，通过；没有发 `previous_response_id`（G3 的 Codex 项）。
+
+下面四项里只剩 Gemini CLI。
 
 ## 还没验证的（需要真实厂商的 key 和真实的 Agent）
 

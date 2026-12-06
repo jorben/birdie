@@ -6,7 +6,7 @@
 
 | # | 标准 | 状态 | 依据 |
 | --- | --- | --- | --- |
-| 1 | 手动配置 Agent 后能用：把网关地址和 API Key 写进 Claude Code、Codex 等 Agent 的配置，能正常对话，包括流式输出和工具调用 | **通过**（上游只有 Codex 插件账号） | 2026-12-06 在容器里实测（`test/manual/agents/`），上游是 Codex 插件账号的 `codex/gpt-6-luna`：<br>• **Claude Code 2.1.337**：多轮工具调用（写文件、发现没有 python 改用 node、改代码再运行），9 次请求全是 Anthropic → Responses 转换，全部 200，有推理 token，推理状态每轮带回，没有降级；<br>• **Codex CLI 0.174.0**：读文件、用 shell 改文件、再读，3 次请求原样转发，全部 200，没有发 `previous_response_id`。<br>第一次跑 Claude Code 时发现并修复了一个转换 bug（§2）。<br>没做的：Gemini CLI；Claude Code / Codex 经“只有 Chat 协议的 provider”（没有厂商 API Key）。计划 §7.4 G2、G3 的那几项还缺 |
+| 1 | 手动配置 Agent 后能用：把网关地址和 API Key 写进 Claude Code、Codex 等 Agent 的配置，能正常对话，包括流式输出和工具调用 | **通过** | 2026-12-06 在容器里实测（`test/manual/agents/`），Claude Code 2.1.337、Codex CLI 0.174.0，每项都是多轮工具调用的真实任务，全部请求 200、没有降级：<br>• Claude Code → Responses 上游（Codex 插件 `codex/gpt-6-luna`），开着推理：9 次请求；<br>• Claude Code → 只有 Chat 协议的上游（本机 magpie 的 `group/deepseek-v4-1-flash`），开着推理（`MAX_THINKING_TOKENS`）：7 次请求，有推理 token，推理状态带回后上游照常接受——**G2 的验收**；<br>• Codex CLI → Responses 上游（原样转发）：3 次请求；<br>• Codex CLI → 只有 Chat 协议的上游：4 次请求，`apply_patch`（自由格式工具）转成函数再转回，补丁正确；没有发 `previous_response_id`——**G3 的 Codex 那一项**。<br>第一次跑 Claude Code 时发现并修复了一个转换 bug（§2）。<br>没做的：Gemini CLI（G3 的另一项） |
 | 2 | 用 curl 加管理 header 能完成所有管理操作 | **通过** | `test/manual/curl-walkthrough.sh` 对真实的 `birdied` 跑了 42 项检查，覆盖管理 API v1 §8.2 的每一个接口：<br>• 包括 `409` 冲突、`401`，以及经路由组的一次推理请求；<br>• 插件授权的几个接口要真人在浏览器里登录，由 e2e（`TestPluginHost`）和 W12 的真实授权覆盖。<br>`/settings` 是 W13 补上的 |
 | 3 | `birdie-build` 能编进 Codex 插件原型，并完成一次新授权和一次对话 | **通过** | [07-codex-prototype.md](07-codex-prototype.md) §1：浏览器授权（paste）成功；设备码因为账号没有开启设备代码登录，没有走通 |
 | 4 | 桌面端技术验证（W14）有明确结论 | **通过**（有手动项待补） | [02-desktop-spike.md](02-desktop-spike.md)：保留 D5。系统输入法、Windows / Linux 的托盘和真实窗口还要人工检查 |
@@ -20,7 +20,7 @@
 | W2 | 认证 | 完成 | [auth.md](../subsystems/auth.md) |
 | W3 | 管理 API 框架、控制 socket、运维子命令、启停 | 完成 | [daemon-server.md](../subsystems/daemon-server.md) |
 | W4 | Provider 与预设 | 完成 | [providers-catalog.md](../subsystems/providers-catalog.md) |
-| W5 | 推理面 G1–G3 | 代码和自动化验收完成，缺真实 Agent | [gateway.md](../subsystems/gateway.md)、[06](06-gateway-acceptance.md) |
+| W5 | 推理面 G1–G3 | 完成；真实 Agent 验收只缺 Gemini CLI | [gateway.md](../subsystems/gateway.md)、[06](06-gateway-acceptance.md) |
 | W6 | 路由 G4–G6 | 完成 | [routing.md](../subsystems/routing.md) |
 | W7 | 路由组 | 完成 | [groups.md](../subsystems/groups.md) |
 | W8 | 模型目录 | 完成 | [providers-catalog.md](../subsystems/providers-catalog.md) |
@@ -44,7 +44,7 @@ W13 做了什么：
 
 | 事项 | 需要什么 | 步骤 |
 | --- | --- | --- |
-| G2、G3 剩下的验收 | 一个只有 Chat 协议的厂商的 API Key（如 DeepSeek）；Gemini CLI | [06-gateway-acceptance.md](06-gateway-acceptance.md)，容器做法见 `test/manual/agents/` |
+| G3 剩下的一项：Gemini CLI → Anthropic 协议的 provider | Gemini CLI | [06-gateway-acceptance.md](06-gateway-acceptance.md)，容器做法见 `test/manual/agents/` |
 | W14 的手动项 | 三个平台的真机 | [02-desktop-spike.md](02-desktop-spike.md) |
 | Codex：Team 账号的 `Subject`、设备码的完整流程、真实厂商上的刷新 | Team 账号；在账号的安全设置里开启设备代码登录 | [07](07-codex-prototype.md) §1 |
 | 退出验收时新建的 ChatGPT 会话（W12 一次、真实 Agent 验收一次） | ChatGPT 的安全设置 | — |
