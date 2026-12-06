@@ -284,7 +284,7 @@ ah_7k3q9v2m	laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 | `birdied admin-header remove <name> [--revoke-keys]` | 删掉这一组；带 `--revoke-keys` 时先吊销 `owner` 是这一组的所有 API Key，再删这一组，并列出被吊销的 key（architecture.md §4.3）。默认不带，key 保留 |
 | `birdied plugins list` | 列出编进来的插件：id、模块路径、版本、校验和、确认状态 |
 | `birdied plugins confirm <module>@<version>` | 确认插件（D26）；模块或版本和二进制里的不一致时报错 |
-| `birdied version` | 先输出本二进制自己的版本、`apiVersion`、`build`（`official` / `custom`）和插件列表（读自身 BuildInfo，不需要 Daemon）；再输出正在运行的 Daemon 的版本，连不上时这一部分显示错误原因（类似 `docker version` 的 Client / Server 两段） |
+| `birdied version` | 先输出本二进制自己的版本、`apiVersion`、`build`（`official` / `custom`）和插件列表（读自身 BuildInfo，不需要 Daemon）；再输出正在运行的 Daemon 的版本，连不上时这一部分显示错误原因（类似 `docker version` 的 Client / Server 两段）。加 `--client` 时只输出本二进制的部分，不连 Daemon，退出码 0；不加时 Server 部分连不上，退出码按下面 §5.4 的表 |
 
 这些命令都带 `--data-dir` 和 `--control-socket`，用来找到控制 socket。除了 `version` 的本地部分，全部要求 Daemon 正在运行（§5.4）。`add`、`rotate` 的输出格式固定为一行 `Name: value`，方便桌面端（M2）和脚本解析；加 `--json` 时输出 JSON。
 
@@ -309,6 +309,7 @@ ah_7k3q9v2m	laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 | 没有权限 | 连接或打开时得到 permission denied | 说明 socket 路径；提示用运行 Daemon 的同一系统用户执行（容器里用 `docker compose exec`） | 3 |
 | 版本不兼容 | Daemon 返回的控制协议版本和子命令不一致 | 分别列出子命令和 Daemon 的版本，提示用和 Daemon 同版本的 `birdied` 执行 | 4 |
 | Daemon 拒绝操作 | 例如同名 header 已存在、确认的模块和运行中的不一致 | 原样显示 Daemon 返回的错误码和说明 | 1 |
+| 参数错误 | 子命令或参数不对 | 用法说明 | 64（sysexits 的 `EX_USAGE`；2 已经被“没在运行”占用） |
 
 第一组管理 header 也这样生成：Daemon 在一组 header 都没有时照常启动（管理面一律 `401`），控制 socket 不需要管理 header，所以启动后就能执行 `birdied admin-header add`。桌面端安装本地服务时的顺序因此是：启动服务 → 等控制 socket 就绪 → `admin-header add` → 把明文存进钥匙串（architecture.md §6.1）。
 
@@ -664,6 +665,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 - W9 的账本写入在 W5 之后就能开始，计价等 W8 完成后补上。
 - W10 的 `pkg/plugin` 接口和 `decl` 不依赖推理面，可以在 W3 之后提前写；接入路由要等 W6。
 - Codex 登录方式的核实（W12 的第一步）不依赖任何代码，可以随时做，越早越好。
+- W1–W3 已于 2026-12-06 完成，设计见 [../subsystems/](../subsystems/)：`store.md`、`auth.md`、`daemon-server.md`。实现时的取舍：推理端口在 W5 之前已经先认证 API Key（无效 401、有效 404），W3 的“吊销后立即 401”验收靠它；参数错误的退出码定为 64。
 - W14 已于 2026-12-06 完成（接真实管理 API 的部分等 W3 后补），结论见 [02-desktop-spike.md](02-desktop-spike.md)：D5 保留。
 - W14 不依赖 Daemon 的代码：先用假数据做界面，W3 完成后接上真实的管理 API，它对 `pkg/client` 的反馈趁 `apiVersion` 还是 `0.x` 时合入（§8.4）。和 W0–W3 同时起步，越早越好：D4 和 D6 去掉了 Web UI 和 CLI，桌面端是唯一的界面，它做不出来就没有退路。
 
