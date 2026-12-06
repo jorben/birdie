@@ -95,3 +95,29 @@ func TestParseInterspersed(t *testing.T) {
 		t.Fatalf("pos %q json %v header %q err %v", pos, *j, *h, err)
 	}
 }
+
+// --env-file 只设代理变量，别的拒绝；BOM、注释、空行都认。
+func TestApplyEnvFile(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.env")
+	os.WriteFile(good, []byte("\xef\xbb\xbf# proxy\n\nHTTPS_PROXY = http://user:pw@proxy:8080\nNO_PROXY=localhost\n"), 0o600)
+	t.Setenv("HTTPS_PROXY", "")
+	t.Setenv("NO_PROXY", "")
+	if err := applyEnvFile([]string{"--data-dir", "x", "--env-file", good}); err != nil {
+		t.Fatal(err)
+	}
+	if os.Getenv("HTTPS_PROXY") != "http://user:pw@proxy:8080" || os.Getenv("NO_PROXY") != "localhost" {
+		t.Fatalf("env: %q %q", os.Getenv("HTTPS_PROXY"), os.Getenv("NO_PROXY"))
+	}
+	bad := filepath.Join(dir, "bad.env")
+	os.WriteFile(bad, []byte("PATH=/tmp\n"), 0o600)
+	if err := applyEnvFile([]string{"--env-file=" + bad}); err == nil || !strings.Contains(err.Error(), "only") {
+		t.Fatalf("PATH accepted: %v", err)
+	}
+	if err := applyEnvFile([]string{"--env-file", filepath.Join(dir, "missing")}); err == nil {
+		t.Fatal("missing file accepted")
+	}
+	if err := applyEnvFile([]string{"--listen", "x"}); err != nil {
+		t.Fatal(err)
+	}
+}

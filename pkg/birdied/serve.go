@@ -22,9 +22,15 @@ const (
 )
 
 func runServe(args []string, stdout, stderr io.Writer) int {
+	// --env-file 先于其他参数生效：BindServe 按环境变量取默认值，出站代理也在启动时读
+	if err := applyEnvFile(args); err != nil {
+		fmt.Fprintln(stderr, "birdied serve:", err)
+		return exitUsage
+	}
 	var cfg config.Config
 	fs := flag.NewFlagSet("birdied serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
+	fs.String("env-file", "", "file of proxy variables (HTTPS_PROXY=…) to set before starting; for services that cannot carry environment variables")
 	cfg.BindServe(fs, os.Getenv)
 	pos, code, done := parseFlags(fs, args)
 	if done {
