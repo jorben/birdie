@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -33,10 +34,12 @@ func TestMain(m *testing.M) {
 // backend 是测试里的 pages.Backend：连接真实的 birdied（instances.Conn），后台工作在 goroutine 上，
 // 写回界面的函数排进队列，由 settle 在“主线程”（测试 goroutine）上执行。
 type backend struct {
-	conn  *instances.Conn
-	mu    sync.Mutex
-	post  []func()
-	busy  sync.WaitGroup
+	conn *instances.Conn
+	mu   sync.Mutex
+	post []func()
+	// busy 是进行中的后台工作数。不用 WaitGroup：Add 和另一个 goroutine 里的 Wait 同时发生是误用
+	// （Windows 上 -race 报了出来）
+	busy  atomic.Int64
 	shell *pages.Shell
 	// mute 时不把事件交给 Shell（模拟事件还没到：另一台设备的修改还没推过来）
 	mute bool
@@ -46,7 +49,7 @@ func (b *backend) Client() *client.Client { return b.conn.Client() }
 func (b *backend) State() instances.State { return b.conn.State() }
 func (b *backend) Go(fn func(ctx context.Context)) {
 	b.busy.Add(1)
-	go func() { defer b.busy.Done(); fn(context.Background()) }()
+	go func() { defer b.busy.Add(-1); fn(context.Background()) }()
 }
 func (b *backend) Post(fn func()) {
 	b.mu.Lock()
@@ -119,20 +122,13 @@ func (w *world) settle() {
 	deadline := time.Now().Add(20 * time.Second)
 	for time.Now().Before(deadline) {
 		w.tt.Frame()
-		done := make(chan struct{})
-		go func() { w.b.busy.Wait(); close(done) }()
-		select {
-		case <-done:
-		case <-time.After(50 * time.Millisecond):
+		for i := 0; i < 10 && w.b.busy.Load() > 0; i++ {
+			time.Sleep(5 * time.Millisecond)
 		}
 		if w.b.drain() == 0 {
 			w.tt.Frame()
-			if w.b.drain() == 0 {
-				select {
-				case <-done:
-					return
-				default:
-				}
+			if w.b.drain() == 0 && w.b.busy.Load() == 0 {
+				return
 			}
 		}
 	}
