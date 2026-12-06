@@ -119,6 +119,9 @@ func TestInvalid(t *testing.T) {
 			t.Errorf("%v accepted", args)
 		}
 	}
+	if _, err := parse(t, home, "--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0"); err != nil {
+		t.Errorf("two :0 listeners rejected (each gets its own port): %v", err)
+	}
 	if _, err := parse(t, map[string]string{"HOME": shortDir(t), "BIRDIE_SHUTDOWN_TIMEOUT": "soon"}); err == nil {
 		t.Error("bad BIRDIE_SHUTDOWN_TIMEOUT accepted")
 	}

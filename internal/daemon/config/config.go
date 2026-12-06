@@ -119,7 +119,7 @@ func (c *Config) FinishServe() error {
 			errs = append(errs, fmt.Errorf("%s %q: %w", name, addr, err))
 		}
 	}
-	if c.Listen == c.AdminListen {
+	if _, port, _ := net.SplitHostPort(c.Listen); c.Listen == c.AdminListen && port != "0" {
 		errs = append(errs, fmt.Errorf("--listen and --admin-listen are both %s; the inference and admin planes need separate ports", c.Listen))
 	}
 	if c.PublicURL != "" {

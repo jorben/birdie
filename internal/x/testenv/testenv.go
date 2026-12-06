@@ -49,9 +49,13 @@ var birdieVars = []string{"BIRDIE_LISTEN", "BIRDIE_ADMIN_LISTEN", "BIRDIE_DATA_D
 // their code.
 func Main(m *testing.M) { os.Exit(Run(m)) }
 
+// M is what Run runs: a *testing.M, or a wrapper that does more set-up
+// inside the isolated home before calling it.
+type M interface{ Run() int }
+
 // Run isolates, runs the tests and removes the temporary home, and gives
 // the code to exit with. It runs no test when the home can't be made safe.
-func Run(m *testing.M) int {
+func Run(m M) int {
 	if home := os.Getenv(Marker); home != "" {
 		// started again by one of the tests: keep what it set up
 		return m.Run()

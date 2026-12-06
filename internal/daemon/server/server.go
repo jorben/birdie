@@ -1,0 +1,214 @@
+// Package server 装配并运行 birdied：数据目录、两套凭证、推理端口、管理端口和本机控制
+// socket，以及启动和优雅退出（docs/m1/01-plan.md §4.5）。
+package server
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/jorben/birdie/internal/daemon/api"
+	"github.com/jorben/birdie/internal/daemon/auth"
+	"github.com/jorben/birdie/internal/daemon/buildinfo"
+	"github.com/jorben/birdie/internal/daemon/config"
+	"github.com/jorben/birdie/internal/daemon/control"
+	"github.com/jorben/birdie/internal/daemon/events"
+	"github.com/jorben/birdie/internal/daemon/store"
+	pubapi "github.com/jorben/birdie/pkg/api"
+)
+
+// Options 是 Run 的可选项。
+type Options struct {
+	// Ready 在三个监听都就绪、runtime.json 写好之后调用（测试用）。
+	Ready func(Runtime)
+	// InferenceRoutes 往推理端口加路由（W5 之前只有测试用它）。
+	InferenceRoutes func(mux *http.ServeMux)
+}
+
+// Runtime 是启动后实际的监听地址。
+type Runtime struct {
+	Listen, AdminListen, ControlSocket string
+	InstanceID                         string
+}
+
+// Run 启动 birdied，直到 ctx 结束；然后停止接受新连接，等进行中的请求结束（最多
+// cfg.ShutdownTimeout），清理 runtime.json 和 socket，释放锁。
+func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options) error {
+	dir, err := store.Open(cfg.DataDir)
+	if err != nil {
+		return err
+	}
+	defer dir.Close()
+
+	inst, err := dir.Instance()
+	if err != nil {
+		return err
+	}
+	if _, created, err := dir.SecretKey(); err != nil {
+		return err
+	} else if created {
+		log.Info("generated secret.key for encrypting stored credentials", "path", dir.File(store.SecretFile))
+	}
+	a, err := auth.Load(dir.Path(), cfg.AdminHeader)
+	if err != nil {
+		return err
+	}
+	bus := events.New()
+	defer bus.Close()
+
+	// 三个监听全部成功才开始服务，所以 /healthz 能答话时所有状态都已加载
+	ctlLn, err := control.Listen(cfg.ControlSocket)
+	if err != nil {
+		return err
+	}
+	defer ctlLn.Close()
+	infLn, err := net.Listen("tcp", cfg.Listen)
+	if err != nil {
+		return fmt.Errorf("inference plane: %w", err)
+	}
+	defer infLn.Close()
+	admLn, err := net.Listen("tcp", cfg.AdminListen)
+	if err != nil {
+		return fmt.Errorf("admin plane: %w", err)
+	}
+	defer admLn.Close()
+
+	bi := buildinfo.Read()
+	started := time.Now().UTC().Truncate(time.Second)
+	hostname, _ := os.Hostname()
+	infAddr, admAddr := infLn.Addr().String(), admLn.Addr().String()
+	srv := &api.Server{
+		Auth:       a,
+		Bus:        bus,
+		Log:        log,
+		InstanceID: inst.ID,
+		Info: func() pubapi.Info {
+			return pubapi.Info{
+				Version: bi.Version, APIVersion: pubapi.Version,
+				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents},
+				InstanceID:   inst.ID, Hostname: hostname,
+				InferenceURL: InferenceURL(cfg.PublicURL, infAddr), InferenceListen: infAddr,
+				Build: bi.Build, Plugins: bi.Plugins,
+			}
+		},
+		Version: func() pubapi.ControlVersion {
+			return pubapi.ControlVersion{
+				Protocol: pubapi.ControlProtocol, Version: bi.Version, APIVersion: pubapi.Version, Build: bi.Build,
+				InstanceID: inst.ID, Listen: infAddr, AdminListen: admAddr, StartedAt: started,
+				AdminHeaders: a.Headers.Len(), GoVersion: bi.GoVersion, ProcessID: os.Getpid(), ControlSocket: cfg.ControlSocket,
+			}
+		},
+	}
+
+	infMux := http.NewServeMux()
+	infMux.HandleFunc("GET /healthz", srv.HealthHandler())
+	if opts.InferenceRoutes != nil {
+		opts.InferenceRoutes(infMux)
+	}
+	infMux.Handle("/", inferenceFallback(a))
+
+	servers := []*named{
+		{name: "inference", ln: infLn, srv: newHTTPServer(infMux, log)},
+		{name: "admin", ln: admLn, srv: newHTTPServer(srv.AdminHandler(), log)},
+		{name: "control", ln: ctlLn, srv: newHTTPServer(srv.ControlHandler(), log)},
+	}
+
+	if err := dir.WriteRuntime(store.Runtime{
+		PID: os.Getpid(), BirdieVersion: bi.Version, APIVersion: pubapi.Version,
+		Listen: infAddr, AdminListen: admAddr, ControlSocket: cfg.ControlSocket, StartedAt: started,
+	}); err != nil {
+		return err
+	}
+	defer dir.RemoveRuntime()
+
+	log.Info("birdied started",
+		"version", bi.Version, "build", bi.Build, "instance", inst.ID,
+		"inference", infAddr, "admin", admAddr, "control", cfg.ControlSocket, "data", dir.Path())
+	if cfg.PublicURL == "" && InferenceURL("", infAddr) == "" {
+		log.Info("the inference plane listens on all addresses and --public-url is not set; clients must be told the address to use")
+	}
+	if a.Headers.Len() == 0 {
+		log.Warn("no admin header yet: every admin request gets 401. Run `birdied admin-header add <device name>` to create the first one")
+	}
+
+	errc := make(chan error, len(servers))
+	for _, s := range servers {
+		go func() {
+			if err := s.srv.Serve(s.ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
+				errc <- fmt.Errorf("%s plane: %w", s.name, err)
+			}
+		}()
+	}
+	if opts.Ready != nil {
+		opts.Ready(Runtime{Listen: infAddr, AdminListen: admAddr, ControlSocket: cfg.ControlSocket, InstanceID: inst.ID})
+	}
+
+	var runErr error
+	select {
+	case <-ctx.Done():
+		log.Info("shutting down", "timeout", cfg.ShutdownTimeout.String())
+	case runErr = <-errc:
+		log.Error("a listener failed; shutting down", "err", runErr)
+	}
+	shutdown(servers, bus, cfg.ShutdownTimeout, log)
+	log.Info("birdied stopped")
+	return runErr
+}
+
+type named struct {
+	name string
+	ln   net.Listener
+	srv  *http.Server
+}
+
+func newHTTPServer(h http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
+		Handler:           h,
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelDebug),
+	}
+}
+
+// shutdown：先结束 SSE（它们不会自己结束），再停止接受新连接，等进行中的请求结束，
+// 超时后中断剩下的连接。
+func shutdown(servers []*named, bus *events.Bus, timeout time.Duration, log *slog.Logger) {
+	bus.Close()
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	var wg sync.WaitGroup
+	for _, s := range servers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if err := s.srv.Shutdown(ctx); err != nil {
+				log.Warn("requests still running after the shutdown timeout; closing them", "plane", s.name)
+				s.srv.Close()
+			}
+		}()
+	}
+	wg.Wait()
+}
+
+// InferenceURL 是 GET /info 的 inferenceURL：设了 --public-url 就用它；没设时，监听的是
+// 具体地址就返回它，监听通配地址（0.0.0.0、[::]）时没有可用的地址，返回空。
+func InferenceURL(publicURL, listen string) string {
+	if publicURL != "" {
+		return publicURL
+	}
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return ""
+	}
+	ip := net.ParseIP(host)
+	if host == "" || (ip != nil && ip.IsUnspecified()) {
+		return ""
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}

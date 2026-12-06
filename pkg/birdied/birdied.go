@@ -5,22 +5,16 @@
 package birdied
 
 import (
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
-	"runtime/debug"
 )
 
-// mainModule 是主仓库的 module 路径。BuildInfo 里的 main module 是它时为纯净版，
-// 否则是 birdie-build 生成的自定义构建。
-const mainModule = "github.com/jorben/birdie"
-
-// APIVersion 是管理 API 的版本。M1–M2 期间是 0.x，不承诺兼容（docs/m1/01-plan.md §8.4）。
-const APIVersion = "0.1"
-
-// Version 由发版构建用 -ldflags "-X github.com/jorben/birdie/pkg/birdied.Version=…" 写入；
-// 没写时取 BuildInfo 里的模块版本，再没有就是 "dev"。
-var Version = ""
+// exitUsage 是参数错误的退出码（sysexits 的 EX_USAGE）。2、3、4 留给运维子命令连不上
+// Daemon 的几种情况（docs/m1/01-plan.md §5.4）。
+const exitUsage = 64
 
 // Main 解析命令行并执行，结束时退出进程。
 func Main() {
@@ -29,90 +23,69 @@ func Main() {
 
 func run(args []string, stdout, stderr io.Writer) int {
 	cmd := "serve"
-	if len(args) > 0 {
+	if len(args) > 0 && (len(args[0]) == 0 || args[0][0] != '-') {
 		cmd, args = args[0], args[1:]
 	}
 	switch cmd {
+	case "serve":
+		return runServe(args, stdout, stderr)
+	case "admin-header":
+		return runAdminHeader(args, stdout, stderr)
 	case "version":
 		return runVersion(args, stdout, stderr)
-	case "serve", "admin-header", "plugins":
-		fmt.Fprintf(stderr, "birdied %s: 尚未实现\n", cmd)
+	case "plugins":
+		fmt.Fprintln(stderr, "birdied plugins: not implemented yet (M1 W10)")
 		return 1
-	case "help", "-h", "--help":
+	case "help":
 		usage(stdout)
 		return 0
 	default:
-		fmt.Fprintf(stderr, "birdied: 未知的子命令 %q\n\n", cmd)
+		fmt.Fprintf(stderr, "birdied: unknown command %q\n\n", cmd)
 		usage(stderr)
-		return 2
+		return exitUsage
 	}
 }
 
 func usage(w io.Writer) {
-	fmt.Fprint(w, `用法：birdied <子命令> [参数]
+	fmt.Fprint(w, `Usage: birdied <command> [flags]
 
-子命令：
-  serve         启动 Daemon（默认）
-  admin-header  管理各组管理 header
-  plugins       列出、确认编进来的插件
-  version       显示版本
+Commands:
+  serve         run the daemon (default)
+  admin-header  list, add, rotate or remove admin header groups
+  plugins       list or confirm the plugins built in
+  version       show the version of this binary and of the running daemon
+
+Run "birdied <command> -h" for a command's flags.
 `)
 }
 
-// buildInfo 是 birdied 二进制自身的构建信息，不需要 Daemon 在运行。
-type buildInfo struct {
-	Version    string
-	APIVersion string
-	Build      string // official：主仓库 cmd/birdied 直接编出的纯净版；custom：birdie-build 构建
-	GoVersion  string
+// parseInterspersed 解析 flag 和位置参数混在一起的命令行（如 add laptop --json）。
+func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return nil, err
+		}
+		args = fs.Args()
+		if len(args) == 0 {
+			return pos, nil
+		}
+		if args[0] == "--" {
+			return append(pos, args[1:]...), nil
+		}
+		pos = append(pos, args[0])
+		args = args[1:]
+	}
 }
 
-func readBuildInfo() buildInfo {
-	b := buildInfo{Version: Version, APIVersion: APIVersion, Build: "official"}
-	if bi, ok := debug.ReadBuildInfo(); ok {
-		b.GoVersion = bi.GoVersion
-		if bi.Main.Path != "" && bi.Main.Path != mainModule {
-			b.Build = "custom"
-		}
-		if b.Version == "" {
-			b.Version = moduleVersion(bi)
-		}
+// parseFlags 解析参数；-h 时返回 0 和 done，参数错误时返回 exitUsage 和 done。
+func parseFlags(fs *flag.FlagSet, args []string) (pos []string, code int, done bool) {
+	pos, err := parseInterspersed(fs, args)
+	switch {
+	case errors.Is(err, flag.ErrHelp):
+		return nil, 0, true
+	case err != nil:
+		return nil, exitUsage, true
 	}
-	if b.Version == "" {
-		b.Version = "dev"
-	}
-	return b
-}
-
-// moduleVersion 返回主仓库模块的版本：纯净版里它是 main module，自定义构建里它是依赖。
-func moduleVersion(bi *debug.BuildInfo) string {
-	if bi.Main.Path == mainModule {
-		if v := bi.Main.Version; v != "" && v != "(devel)" {
-			return v
-		}
-		return ""
-	}
-	for _, d := range bi.Deps {
-		if d.Path == mainModule {
-			return d.Version
-		}
-	}
-	return ""
-}
-
-func runVersion(args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 {
-		fmt.Fprintf(stderr, "birdied version: 不接受参数 %q\n", args[0])
-		return 2
-	}
-	b := readBuildInfo()
-	fmt.Fprintln(stdout, "Client:")
-	fmt.Fprintf(stdout, "  Version:     %s\n", b.Version)
-	fmt.Fprintf(stdout, "  API version: %s\n", b.APIVersion)
-	fmt.Fprintf(stdout, "  Build:       %s\n", b.Build)
-	if b.GoVersion != "" {
-		fmt.Fprintf(stdout, "  Go version:  %s\n", b.GoVersion)
-	}
-	// Server 部分要经控制 socket 询问正在运行的 Daemon，在 W3 实现。
-	return 0
+	return pos, 0, false
 }
