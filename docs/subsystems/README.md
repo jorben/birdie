@@ -17,6 +17,7 @@ M1（Daemon）各部分的实际设计，和 [M1 计划](../m1/01-plan.md) 不�
 | [build.md](build.md) | `birdie-build` 和发版检查 | `cmd/birdie-build` |
 | [edit.md](edit.md) | 保格式编辑 JSON/JSONC/TOML/YAML/env，按文件变化缓存 | `pkg/edit`、`internal/x/filememo` |
 | [instances.md](instances.md) | 实例列表、管理 header 存钥匙串（含文件兜底）、连接与 SSE、兼容性、401 时 rotate | `internal/desktop/instances`、`daemonctl/cli.go` |
+| [daemonctl.md](daemonctl.md) | 本地 Daemon：用户级服务（launchd、systemd、任务计划）、安装、探测、升级和回滚、卸载、出站代理 | `internal/desktop/daemonctl`、`proc` |
 | [desktop-shell.md](desktop-shell.md) | 桌面端外壳：正式版和 dev 构建、目录、单实例、托盘、`desktop/ui`、文案、兜底字体、界面刷新的延迟 | `internal/desktop/app`、`ui`、`pages`、`locales`、`internal/x/appdirs` |
 
 测试的分布见 [M1 计划](../m1/01-plan.md) §10；M1 的验收结果见 [../m1/08-acceptance.md](../m1/08-acceptance.md)。

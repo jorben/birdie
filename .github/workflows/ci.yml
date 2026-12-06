@@ -79,6 +79,12 @@ jobs:
         # 桌面端的页面测试用 ui.Tester 无窗口渲染，截图存进 BIRDIE_DESKTOP_SHOTS，作为产物给人看
         shell: bash
         run: BIRDIE_DESKTOP_SHOTS="$RUNNER_TEMP/desktop-shots" go test -race ./...
+      - name: local daemon as a real user service
+        # 真的装一个用户级服务（launchd / systemd --user / 任务计划），服务名带随机后缀，测试结束时卸载
+        # 并确认没有残余（docs/m2/01-plan.md §9 的 daemonctl 一行）。本机默认跳过，免得在开发机上装服务
+        env:
+          BIRDIE_SERVICE_TESTS: "1"
+        run: go test -count=1 -v -run 'TestLocalLifecycle|TestTwoServicesSideBySide' ./internal/desktop/daemonctl
       - uses: actions/upload-artifact@v5
         if: always()
         with:

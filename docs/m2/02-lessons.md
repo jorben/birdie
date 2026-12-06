@@ -54,8 +54,8 @@
 
 从上面推出来、计划里还没写明的几条，开工到对应工作包时落实：
 
-1. **W4**：macOS 的 plist 用 `ProcessType` = `Standard`；服务定义带版本标记，旧版本的定义在启动探测时重写。
-2. **W4**：`systemctl --user` 不可用时区分“没有 systemd”“WSL 没开 systemd”“会话没有用户总线”三种原因。
+1. **W4**：macOS 的 plist 用 `ProcessType` = `Standard`；服务定义带版本标记，旧版本的定义在启动探测时重写。（已完成：见 [../subsystems/daemonctl.md](../subsystems/daemonctl.md)；重写在桌面端启动时由 `app` 调用。）
+2. **W4**：`systemctl --user` 不可用时区分“没有 systemd”“WSL 没开 systemd”“会话没有用户总线”三种原因。（已完成：`Systemd.Check` 返回带 `Kind` 的 `ErrUnsupported`。）
 3. **W2**：`pkg/edit` 解析失败时原文件不动；BOM、CRLF 的读写往返测试。（已完成：随 magpie 的测试一起移植，见 [../subsystems/edit.md](../subsystems/edit.md)。）
 4. **W8**：每个 Agent 一条“用户自己加的键在接入、同步、断开后都还在”的测试。
 5. **W1**：页面测试在中文、英文下各跑一遍。（已完成：`internal/desktop/pages` 的测试按中、英文各渲染一遍，另用 `en-XA` 检查每一页的文字都经过文案函数。）
