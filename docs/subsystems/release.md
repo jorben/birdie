@@ -60,3 +60,15 @@ MyGo 的安装程序装新版本时不运行旧版本的卸载程序（和 elect
 - **macOS**（本机，arm64）：`curl` 下载更新归档、按 `SHA256SUMS` 校验、解压到 `~/Applications`：`spctl` 拒绝（ad hoc，预期），但没有隔离标记，能直接打开；以正式版身份运行（`version=0.2.0-rc.1 dev=false`），包里的 `birdied` 是 `v0.2.0-rc.1`。
 - **Linux**（Ubuntu 24.04 容器，arm64，普通用户）：`sh install.sh <归档>` 装到 `~/.local/birdie.app` 并注册桌面入口，`xvfb-run` 下以正式版身份启动，没有托盘宿主时按“关闭即退出”处理；`deb`（root）的依赖是 `libgtk-3-0 | libgtk-3-0t64, libsecret-1-0`，`apt-get install` 能解析，装在 `/opt/birdie`，`birdied` 版本对。
 - **Windows**：CI 的 `installer (windows)` 在 Windows runner 上静默安装、检查、静默卸载（每次推送都跑）；实机检查（非管理员账户、Defender、登录后自动启动）是 W12 的事。
+
+## `v0.2.0-rc.2` 和自动更新（2026-12-07）
+
+`rc.2` 同样由 `release.yml` 发布为 prerelease。自动更新的检查：装好 `rc.1`，打开自动下载（`updater.json` 的 `automaticChecks`、`automaticDownloads`），先关着“接收预发布版本”运行，再打开运行。
+
+| 平台 | 在哪 | 关着 | 打开 |
+| --- | --- | --- | --- |
+| macOS arm64 | 本机，`~/Applications/birdie.app` | 不动，仍是 `rc.1` | 检查（记下 `lastCheck`）、下载，退出后换成 `rc.2`；签名校验通过，再启动是 `version=0.2.0-rc.2` |
+| Linux arm64 | Ubuntu 24.04 容器，`install.sh` 装的 `~/.local/birdie.app`，`xvfb-run` | 不动 | 换成 `rc.2`，`bin/birdied` 也是 `v0.2.0-rc.2`，再启动是 `rc.2` |
+| Windows amd64 | CI runner，`update-check.yml`（手动运行，`from`、`to` 两个版本） | 不动 | 换成 `rc.2`，再启动是 `rc.2` |
+
+Windows 第一次没有更新、也没有记下 `lastCheck`：打开预发布版本后，MyGo 查的是 GitHub API（不带 token，每个 IP 每小时 60 次），runner 共用的出口 IP 额度用完了。`update-check.yml` 现在先打印剩余额度（第二次运行时剩 9 次，更新成功）。用户的应用每天查一次，碰到额度用完的可能很小，碰到时这次检查失败，下次照常。
