@@ -574,3 +574,39 @@ func TestUntypedEventStream(t *testing.T) {
 		t.Fatalf("converted: %d %s", status, body)
 	}
 }
+
+// 原样转发的流：结束标记之后上游不关连接（magpie 的 Responses 流就会挂着），客户端收完就断开；
+// 这次请求按成功记，不是 499。
+func TestPassthroughEndsAtEndMarker(t *testing.T) {
+	e := newEnv(t)
+	hold := make(chan struct{})
+	t.Cleanup(func() { close(hold) })
+	srv := httptestServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"id\":\"r\",\"output\":[]}}\n\n")
+		io.WriteString(w, "event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"id\":\"r\",\"status\":\"completed\",\"output\":[],\"usage\":{\"input_tokens\":4,\"output_tokens\":2}}}\n\n")
+		w.(http.Flusher).Flush()
+		select { // 上游不关连接
+		case <-hold:
+		case <-r.Context().Done():
+		}
+	})
+	if _, err := e.ps.Create(context.Background(), api.ProviderSpec{ID: "hang", Preset: "custom", Endpoints: api.Endpoints{Responses: srv + "/v1"},
+		Keys: []api.ProviderKeySpec{{Secret: "sk-x"}}}); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan struct{})
+	go func() {
+		e.do("responses", "hang/m", true, `{"model":"hang/m","stream":true,"input":"hi"}`)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("birdie kept the client waiting after response.completed")
+	}
+	waitFor(t, func() bool { return e.rec.last().Provider == "hang" })
+	if rec := e.rec.last(); rec.Status != 200 || rec.In != 4 {
+		t.Fatalf("usage %+v", rec)
+	}
+}

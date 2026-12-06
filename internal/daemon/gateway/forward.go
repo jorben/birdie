@@ -214,6 +214,11 @@ func (g *Gateway) passStream(ctx context.Context, w http.ResponseWriter, c *call
 	}()
 	for {
 		block, data, err := rd.next()
+		if err != nil && out != nil && tap.completed {
+			// 回复已经完整（看到了结束标记）：客户端收完就断开、或上游迟迟不关连接，都算成功
+			g.record(c, resp.StatusCode, tap.usage, tap.model, "")
+			return outcome{ok: true, committed: true, ttft: c.ttft}
+		}
 		if err != nil {
 			if errors.Is(err, io.EOF) && out != nil {
 				g.record(c, resp.StatusCode, tap.usage, tap.model, "")
@@ -260,6 +265,12 @@ func (g *Gateway) passStream(ctx context.Context, w http.ResponseWriter, c *call
 		if _, err := out.Write(block); err != nil {
 			g.record(c, 499, tap.usage, tap.model, "client went away")
 			return outcome{committed: true, failure: routing.Failure{Why: routing.WhyCanceled, Status: 499, Message: "client went away"}}
+		}
+		if tap.completed {
+			// 结束标记已经写给客户端：不再等上游关连接（有的上游在 response.completed 之后还挂着），
+			// 否则客户端收完就断开时会被记成 499
+			g.record(c, resp.StatusCode, tap.usage, tap.model, "")
+			return outcome{ok: true, committed: true, ttft: c.ttft}
 		}
 	}
 }
@@ -523,11 +534,14 @@ func (e *rawEvents) next() (block, data []byte, err error) {
 	}
 }
 
-// usageTap 从原样转发的响应里读出用量和上游自报的模型。
+// usageTap 从原样转发的响应里读出用量和上游自报的模型，并记下是否看到了结束标记。
 type usageTap struct {
 	proto wire.Proto
 	usage wire.Usage
 	model string
+	// completed：看到了协议的结束标记（Chat 的 [DONE]、Responses 的 response.completed /
+	// response.incomplete、Anthropic 的 message_stop）。之后连接怎么断都不算失败
+	completed bool
 }
 
 func newUsageTap(p wire.Proto) *usageTap { return &usageTap{proto: p} }
@@ -566,8 +580,21 @@ func (t *usageTap) parse(data []byte) {
 }
 
 func (t *usageTap) event(ev wire.SSE) {
+	if bytes.Equal(bytes.TrimSpace(ev.Data), []byte("[DONE]")) {
+		t.completed = true
+		return
+	}
 	if len(ev.Data) == 0 || ev.Data[0] != '{' {
 		return
+	}
+	var v struct {
+		Type string `json:"type"`
+	}
+	if json.Unmarshal(ev.Data, &v) == nil {
+		switch v.Type {
+		case "response.completed", "response.incomplete", "message_stop":
+			t.completed = true
+		}
 	}
 	t.parse(ev.Data)
 }
