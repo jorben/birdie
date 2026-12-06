@@ -194,8 +194,10 @@ func TestWizardAndAgents(t *testing.T) {
 	ww.waitFor("listed after trust", func() bool { return ww.contains("Connect… Ext Tool") })
 	// 断开假 Agent：配置还原（文件原本不存在，删掉），key 被吊销
 	ww.click("Disconnect Fake CLI")
+	// 确认框和结果用声明里的名字，不是 id
+	ww.has("Disconnect Fake CLI?")
 	clickLast(t, ww.world, "Disconnect")
-	ww.waitFor("disconnected", func() bool { return ww.contains("Disconnected fake-cli") })
+	ww.waitFor("disconnected", func() bool { return ww.contains("Disconnected Fake CLI") })
 	if _, err := os.Stat(filepath.Join(ww.home, ".fake", "settings.json")); !os.IsNotExist(err) {
 		t.Fatalf("config left after disconnect: %v", err)
 	}

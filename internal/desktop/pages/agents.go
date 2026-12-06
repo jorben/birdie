@@ -52,6 +52,7 @@ type agentsPage struct {
 	copied     bool
 	disconnect bool
 	discID     string
+	discName   string // 确认框里显示的名字（声明的 name，不是 id）
 	// 确认非内置声明
 	reviewing bool
 	reviewID  string
@@ -201,14 +202,14 @@ func (s *Shell) agentsView(c *ui.Context, m locales.Messages) {
 	}
 	p.pickDialog(c, m, b, svc, rows)
 	p.reviewDialog(c, m, b, svc)
-	if dui.Confirm(c, "disconnect-confirm", &p.disconnect, m.AgentsDisconnectTitle(p.discID), m.AgentsDisconnectMessage(), m.AgentsDisconnect(), m.Cancel()) {
-		id := p.discID
+	if dui.Confirm(c, "disconnect-confirm", &p.disconnect, m.AgentsDisconnectTitle(p.discName), m.AgentsDisconnectMessage(), m.AgentsDisconnect(), m.Cancel()) {
+		id, name := p.discID, p.discName
 		p.notice, p.launch = "", nil
 		p.run(b, svc, func(ctx context.Context, cl *client.Client) error {
 			res, err := svc.Disconnect(ctx, cl, id)
 			if err == nil {
 				b.Post(func() {
-					msg := m.AgentsDisconnected(id)
+					msg := m.AgentsDisconnected(name)
 					if !res.Restored {
 						msg += " " + m.AgentsRestoredKeysOnly()
 					}
@@ -267,7 +268,7 @@ func (p *agentsPage) agentCard(c *ui.Context, m locales.Messages, b Backend, svc
 				p.picking, p.pickID, p.change, p.model = true, a.ID(), true, 0
 			}
 			if dui.Button(c, "disconnect-"+a.ID(), m.AgentsDisconnect(), dui.Danger, p.act.busy, m.ActionOn(m.AgentsDisconnect(), name)) {
-				p.disconnect, p.discID = true, a.ID()
+				p.disconnect, p.discID, p.discName = true, a.ID(), name
 			}
 		})
 		if r.Detected.Version != "" {
@@ -360,7 +361,7 @@ func (p *agentsPage) pickDialog(c *ui.Context, m locales.Messages, b Backend, sv
 				label = m.Save()
 			}
 			if dui.Button(c, "go", label, dui.Primary, p.act.busy || !online(b)) {
-				id, model, change := row.Agent.ID(), ids[p.model], p.change
+				id, name, model, change := row.Agent.ID(), row.Agent.Decl.Name, ids[p.model], p.change
 				p.picking, p.notice, p.launch, p.copied = false, "", nil, false
 				p.run(b, svc, func(ctx context.Context, cl *client.Client) error {
 					var res localhost.Result
@@ -373,7 +374,7 @@ func (p *agentsPage) pickDialog(c *ui.Context, m locales.Messages, b Backend, sv
 					if err == nil {
 						env := svc.EnvFile(id)
 						b.Post(func() {
-							p.act.done = m.AgentsConnectedTo(id, model)
+							p.act.done = m.AgentsConnectedTo(name, model)
 							if res.Notice == localhost.NoticeRestart {
 								p.notice = m.AgentsRestart()
 							}

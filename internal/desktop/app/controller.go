@@ -181,7 +181,10 @@ func (c *controller) syncAgents() {
 		if rec, err := c.agents.M.Applied(a.ID()); err != nil || rec == nil || !a.Confirmed {
 			continue
 		}
-		if _, err := c.agents.M.SyncModels(ctx, cl, a); err != nil {
+		if _, err := c.agents.M.SyncModels(ctx, cl, a); errors.Is(err, localhost.ErrNotConnected) {
+			// 刚被断开：断开时吊销 key 触发的 config.changed 让这次同步和断开撞在一起，不是问题
+			continue
+		} else if err != nil {
 			c.log.Warn("sync the agent's model list", "agent", a.ID(), "err", err)
 		}
 	}
