@@ -16,9 +16,12 @@ import (
 	"github.com/jorben/birdie/internal/daemon/api"
 	"github.com/jorben/birdie/internal/daemon/auth"
 	"github.com/jorben/birdie/internal/daemon/buildinfo"
+	"github.com/jorben/birdie/internal/daemon/catalog"
 	"github.com/jorben/birdie/internal/daemon/config"
 	"github.com/jorben/birdie/internal/daemon/control"
 	"github.com/jorben/birdie/internal/daemon/events"
+	"github.com/jorben/birdie/internal/daemon/outbound"
+	"github.com/jorben/birdie/internal/daemon/provider"
 	"github.com/jorben/birdie/internal/daemon/store"
 	pubapi "github.com/jorben/birdie/pkg/api"
 )
@@ -50,17 +53,32 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	if err != nil {
 		return err
 	}
-	if _, created, err := dir.SecretKey(); err != nil {
+	key, created, err := dir.SecretKey()
+	if err != nil {
 		return err
 	} else if created {
 		log.Info("generated secret.key for encrypting stored credentials", "path", dir.File(store.SecretFile))
+	}
+	sealer, err := store.NewSealer(key)
+	if err != nil {
+		return err
 	}
 	a, err := auth.Load(dir.Path(), cfg.AdminHeader)
 	if err != nil {
 		return err
 	}
+	providers, err := provider.Load(dir.File(provider.File), sealer, log)
+	if err != nil {
+		return err
+	}
 	bus := events.New()
 	defer bus.Close()
+	providers.OnChange = func() { bus.Publish(pubapi.EventConfigChanged, pubapi.ConfigChanged{Resource: "providers"}) }
+	catalogClient, err := outbound.Client("")
+	if err != nil {
+		return err
+	}
+	cat := catalog.New(catalog.Options{URL: catalogURL(cfg.CatalogURL), CacheDir: cfg.CacheDir, Client: catalogClient, Log: log})
 
 	// 三个监听全部成功才开始服务，所以 /healthz 能答话时所有状态都已加载
 	ctlLn, err := control.Listen(cfg.ControlSocket)
@@ -85,13 +103,15 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	infAddr, admAddr := infLn.Addr().String(), admLn.Addr().String()
 	srv := &api.Server{
 		Auth:       a,
+		Providers:  providers,
+		Catalog:    cat,
 		Bus:        bus,
 		Log:        log,
 		InstanceID: inst.ID,
 		Info: func() pubapi.Info {
 			return pubapi.Info{
 				Version: bi.Version, APIVersion: pubapi.Version,
-				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents},
+				Capabilities: []string{pubapi.CapAdminHeaders, pubapi.CapKeys, pubapi.CapEvents, pubapi.CapProviders, pubapi.CapModels},
 				InstanceID:   inst.ID, Hostname: hostname,
 				InferenceURL: InferenceURL(cfg.PublicURL, infAddr), InferenceListen: infAddr,
 				Build: bi.Build, Plugins: bi.Plugins,
@@ -136,6 +156,14 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 	if a.Headers.Len() == 0 {
 		log.Warn("no admin header yet: every admin request gets 401. Run `birdied admin-header add <device name>` to create the first one")
 	}
+
+	// 后台任务：模型列表每 6 小时刷新，模型目录每天更新；Daemon 退出时停止
+	bgCtx, stopBG := context.WithCancel(context.Background())
+	var bg sync.WaitGroup
+	bg.Add(2)
+	go func() { defer bg.Done(); providers.Run(bgCtx) }()
+	go func() { defer bg.Done(); cat.Run(bgCtx) }()
+	defer func() { stopBG(); bg.Wait() }()
 
 	errc := make(chan error, len(servers))
 	for _, s := range servers {
@@ -194,6 +222,15 @@ func shutdown(servers []*named, bus *events.Bus, timeout time.Duration, log *slo
 		}()
 	}
 	wg.Wait()
+}
+
+// catalogURL 把配置里的值转成 catalog 的 URL。空值（只有程序里直接构造 Config 时才会出现，
+// 命令行总会给默认值）当作 off：测试忘了设也不会联网。
+func catalogURL(u string) string {
+	if u == "" || u == "off" {
+		return catalog.Off
+	}
+	return u
 }
 
 // InferenceURL 是 GET /info 的 inferenceURL：设了 --public-url 就用它；没设时，监听的是

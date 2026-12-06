@@ -47,7 +47,7 @@ func start(t *testing.T, mut func(*config.Config), opts Options) *daemon {
 	dir := shortDir(t)
 	cfg := config.Config{
 		Listen: "127.0.0.1:0", AdminListen: "127.0.0.1:0", DataDir: dir,
-		ControlSocket: filepath.Join(dir, "birdied.sock"), ShutdownTimeout: 5 * time.Second,
+		ControlSocket: filepath.Join(dir, "birdied.sock"), CacheDir: filepath.Join(dir, "cache"), ShutdownTimeout: 5 * time.Second,
 	}
 	if mut != nil {
 		mut(&cfg)

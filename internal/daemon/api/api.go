@@ -16,7 +16,9 @@ import (
 	"time"
 
 	"github.com/jorben/birdie/internal/daemon/auth"
+	"github.com/jorben/birdie/internal/daemon/catalog"
 	"github.com/jorben/birdie/internal/daemon/events"
+	"github.com/jorben/birdie/internal/daemon/provider"
 	"github.com/jorben/birdie/pkg/api"
 )
 
@@ -28,9 +30,11 @@ const maxBody = 1 << 20
 
 // Server 是管理面。
 type Server struct {
-	Auth *auth.Auth
-	Bus  *events.Bus
-	Log  *slog.Logger
+	Auth      *auth.Auth
+	Providers *provider.Store
+	Catalog   *catalog.Catalog
+	Bus       *events.Bus
+	Log       *slog.Logger
 	// Info 生成 GET /info 的响应（AdminGroup 由 handler 填）。
 	Info func() api.Info
 	// Version 生成控制 socket 上 GET /control/v1/version 的响应。
@@ -73,6 +77,17 @@ func (s *Server) AdminHandler() http.Handler {
 	route("POST "+p+"/keys", s.issueKey)
 	route("DELETE "+p+"/keys", s.revokeKeysByName)
 	route("DELETE "+p+"/keys/{id}", s.revokeKey)
+	route("GET "+p+"/presets", s.listPresets)
+	route("GET "+p+"/providers", s.listProviders)
+	route("POST "+p+"/providers", s.createProvider)
+	route("GET "+p+"/providers/{id}", s.getProvider)
+	route("PUT "+p+"/providers/{id}", s.updateProvider)
+	route("DELETE "+p+"/providers/{id}", s.deleteProvider)
+	route("POST "+p+"/providers/{id}/test", s.testProvider)
+	route("POST "+p+"/providers/{id}/models/refresh", s.refreshProviderModels)
+	route("GET "+p+"/models", s.listModels)
+	route("GET "+p+"/catalog", s.catalogStatus)
+	route("POST "+p+"/catalog/refresh", s.refreshCatalog)
 	inner.HandleFunc("/", notFound)
 
 	outer := http.NewServeMux()

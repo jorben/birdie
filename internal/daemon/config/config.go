@@ -22,6 +22,8 @@ const (
 	DefaultAdminListen = "127.0.0.1:3526"
 	// DefaultAdminHeader 是管理 header 默认的名字。
 	DefaultAdminHeader = "X-Birdie-Admin-Key"
+	// DefaultCatalogURL 是模型目录（models.dev）的地址；"off" 表示不联网更新。
+	DefaultCatalogURL = "https://models.dev/api.json"
 )
 
 // Config 是 birdied 的全部启动配置。
@@ -32,6 +34,7 @@ type Config struct {
 	CacheDir        string
 	ControlSocket   string
 	PublicURL       string
+	CatalogURL      string
 	AdminHeader     *Header // --admin-header / BIRDIE_ADMIN_HEADER；nil 表示没有
 	TrustedPlugins  []TrustedPlugin
 	LogLevel        slog.Level
@@ -69,6 +72,7 @@ func (c *Config) BindServe(fs *flag.FlagSet, getenv Getenv) {
 	c.BindClient(fs, getenv)
 	fs.StringVar(&c.CacheDir, "cache-dir", envOr(getenv, "BIRDIE_CACHE_DIR", ""), "缓存目录（默认 <data-dir>/cache）")
 	fs.StringVar(&c.PublicURL, "public-url", envOr(getenv, "BIRDIE_PUBLIC_URL", ""), "推理面的对外地址，如 https://api.example.com")
+	fs.StringVar(&c.CatalogURL, "catalog-url", envOr(getenv, "BIRDIE_CATALOG_URL", DefaultCatalogURL), "模型目录（models.dev api.json）的地址，可以换成镜像；off 表示不联网更新")
 	fs.StringVar(&c.adminHeader, "admin-header", envOr(getenv, "BIRDIE_ADMIN_HEADER", ""), "额外的一组管理 header，'Name: value'，明文不落盘")
 	fs.StringVar(&c.logLevel, "log-level", envOr(getenv, "BIRDIE_LOG_LEVEL", "info"), "debug / info / warn / error")
 	fs.StringVar(&c.LogFile, "log-file", envOr(getenv, "BIRDIE_LOG_FILE", ""), "日志文件（按大小轮转）；默认只写 stderr")
@@ -128,6 +132,12 @@ func (c *Config) FinishServe() error {
 			errs = append(errs, fmt.Errorf("--public-url %q: want http(s)://host[:port]", c.PublicURL))
 		}
 		c.PublicURL = strings.TrimSuffix(c.PublicURL, "/")
+	}
+	if c.CatalogURL != "off" {
+		u, err := url.Parse(c.CatalogURL)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("--catalog-url %q: want an http(s) URL or off", c.CatalogURL))
+		}
 	}
 	if c.adminHeader != "" {
 		h, err := ParseHeader(c.adminHeader)

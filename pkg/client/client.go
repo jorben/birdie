@@ -277,3 +277,68 @@ func (s *EventStream) Next() (api.Event, error) {
 
 // Close 关闭事件流。
 func (s *EventStream) Close() error { return s.body.Close() }
+
+// Presets 列出预设。
+func (c *Client) Presets(ctx context.Context) ([]api.Preset, error) {
+	var out []api.Preset
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/presets", nil, &out)
+}
+
+// Providers 列出 provider。
+func (c *Client) Providers(ctx context.Context) ([]api.Provider, error) {
+	var out []api.Provider
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/providers", nil, &out)
+}
+
+// Provider 读一个 provider。
+func (c *Client) Provider(ctx context.Context, id string) (api.Provider, error) {
+	var out api.Provider
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/providers/"+url.PathEscape(id), nil, &out)
+}
+
+// CreateProvider 新建 provider（会同步拉一次模型列表）。
+func (c *Client) CreateProvider(ctx context.Context, spec api.ProviderSpec) (api.Provider, error) {
+	var out api.Provider
+	return out, c.do(ctx, http.MethodPost, api.Prefix+"/providers", spec, &out)
+}
+
+// UpdateProvider 修改 provider；spec.Revision 必须是读到的值，否则返回 revision_conflict。
+func (c *Client) UpdateProvider(ctx context.Context, id string, spec api.ProviderSpec) (api.Provider, error) {
+	var out api.Provider
+	return out, c.do(ctx, http.MethodPut, api.Prefix+"/providers/"+url.PathEscape(id), spec, &out)
+}
+
+// DeleteProvider 删除 provider。
+func (c *Client) DeleteProvider(ctx context.Context, id string) error {
+	return c.do(ctx, http.MethodDelete, api.Prefix+"/providers/"+url.PathEscape(id), nil, nil)
+}
+
+// TestProvider 测试连接；keyID 为空时测所有启用的 key。
+func (c *Client) TestProvider(ctx context.Context, id, keyID string) (api.ProviderTestResult, error) {
+	var out api.ProviderTestResult
+	return out, c.do(ctx, http.MethodPost, api.Prefix+"/providers/"+url.PathEscape(id)+"/test", api.ProviderTest{KeyID: keyID}, &out)
+}
+
+// RefreshProviderModels 立即从厂商拉一次模型列表。
+func (c *Client) RefreshProviderModels(ctx context.Context, id string) (api.Provider, error) {
+	var out api.Provider
+	return out, c.do(ctx, http.MethodPost, api.Prefix+"/providers/"+url.PathEscape(id)+"/models/refresh", nil, &out)
+}
+
+// Models 列出这个实例所有可选的模型，带目录元数据。
+func (c *Client) Models(ctx context.Context) ([]api.Model, error) {
+	var out []api.Model
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/models", nil, &out)
+}
+
+// Catalog 读模型目录的状态。
+func (c *Client) Catalog(ctx context.Context) (api.Catalog, error) {
+	var out api.Catalog
+	return out, c.do(ctx, http.MethodGet, api.Prefix+"/catalog", nil, &out)
+}
+
+// RefreshCatalog 立即从 models.dev 更新模型目录。
+func (c *Client) RefreshCatalog(ctx context.Context) (api.Catalog, error) {
+	var out api.Catalog
+	return out, c.do(ctx, http.MethodPost, api.Prefix+"/catalog/refresh", nil, &out)
+}

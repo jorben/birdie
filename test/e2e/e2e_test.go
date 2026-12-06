@@ -109,7 +109,7 @@ func shortDir(t *testing.T) string {
 func start(t *testing.T, dir string) *daemon {
 	t.Helper()
 	d := &daemon{t: t, dir: dir, log: &syncBuffer{}, exited: make(chan struct{})}
-	d.cmd = exec.Command(bin, "serve", "--data-dir", dir, "--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--log-level", "debug")
+	d.cmd = exec.Command(bin, "serve", "--data-dir", dir, "--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--log-level", "debug", "--catalog-url", "off")
 	d.cmd.Stdout, d.cmd.Stderr = d.log, d.log
 	if err := d.cmd.Start(); err != nil {
 		t.Fatal(err)
@@ -338,7 +338,7 @@ func TestPermissionDenied(t *testing.T) {
 func TestSecondDaemonRefused(t *testing.T) {
 	dir := shortDir(t)
 	start(t, dir)
-	cmd := exec.Command(bin, "serve", "--data-dir", dir, "--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--control-socket", filepath.Join(shortDir(t), "s.sock"))
+	cmd := exec.Command(bin, "serve", "--data-dir", dir, "--listen", "127.0.0.1:0", "--admin-listen", "127.0.0.1:0", "--catalog-url", "off", "--control-socket", filepath.Join(shortDir(t), "s.sock"))
 	out, err := cmd.CombinedOutput()
 	var ee *exec.ExitError
 	if !errors.As(err, &ee) || ee.ExitCode() != 1 || !strings.Contains(string(out), "already running") {
