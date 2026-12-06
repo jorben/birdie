@@ -132,6 +132,10 @@ func (v *keyedVendor) serve(w http.ResponseWriter, r *http.Request) {
 		fl.Flush()
 		conn, _, _ := w.(http.Hijacker).Hijack()
 		conn.Close()
+	case "untyped":
+		// 流式回复不带 text/event-stream（ChatGPT 的 Codex 后端就是这样）
+		w.Header()["Content-Type"] = nil
+		writeOKBody(w)
 	case "slow":
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, "data: "+okChunk+"\n\n")
@@ -141,6 +145,11 @@ func (v *keyedVendor) serve(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeOK(w, req.Stream)
 	}
+}
+
+func writeOKBody(w http.ResponseWriter) {
+	io.WriteString(w, "data: "+okChunk+"\n\n")
+	io.WriteString(w, `data: {"id":"c","choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":1}}`+"\n\ndata: [DONE]\n\n")
 }
 
 func writeOK(w http.ResponseWriter, stream bool) {
@@ -545,4 +554,23 @@ func (v *keyedVendor) usedModels() []string {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	return append([]string(nil), v.models...)
+}
+
+// 上游的流式回复没有 text/event-stream：按开头认出 SSE，原样转发时读到用量，转换时照常转换。
+func TestUntypedEventStream(t *testing.T) {
+	e := newEnv(t)
+	v := newKeyedVendor(t)
+	v.set("a", "untyped")
+	e.addKeyed(t, v, "p", api.ProviderSpec{}, "a")
+	status, body, hdr := e.do("chat", "p/m", true, chatBody("p/m", true))
+	if status != 200 || !strings.Contains(body, "hello") || !strings.HasPrefix(hdr.Get("Content-Type"), "text/event-stream") {
+		t.Fatalf("passthrough: %d %v %s", status, hdr, body)
+	}
+	if rec := e.rec.last(); rec.In != 3 || rec.Out != 1 {
+		t.Fatalf("usage not read: %+v", rec)
+	}
+	status, body, _ = e.do("anthropic", "p/m", true, anthBody("p/m", true))
+	if status != 200 || !strings.Contains(body, "hello") || !strings.Contains(body, "message_stop") {
+		t.Fatalf("converted: %d %s", status, body)
+	}
 }

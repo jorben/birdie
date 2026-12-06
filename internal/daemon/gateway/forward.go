@@ -139,10 +139,30 @@ func (g *Gateway) attempt(ctx context.Context, w http.ResponseWriter, r *http.Re
 		}
 		return o
 	}
+	if c.stream && !isEventStream(resp) {
+		// 有的上游（ChatGPT 的 Codex 后端）的流式回复不带 text/event-stream：看第一个字节，
+		// 不是 JSON 就当作 SSE（W12 实测发现）
+		br := bufio.NewReaderSize(body, 64<<10)
+		body = br
+		if looksLikeSSE(br) {
+			resp.Header.Set("Content-Type", "text/event-stream")
+		}
+	}
 	if c.up == c.proto {
 		return g.passthroughReply(ctx, w, c, resp, body)
 	}
 	return g.convertReply(ctx, w, c, pr, resp, body)
+}
+
+// looksLikeSSE 看回复开头：第一个非空白字节是 { 或 [ 时是 JSON（Gemini 的数组流也是），否则当作 SSE
+// （event:、data:、注释）。只等第一块数据，不会因为等更多字节卡住流。
+func looksLikeSSE(br *bufio.Reader) bool {
+	if _, err := br.Peek(1); err != nil {
+		return false
+	}
+	b, _ := br.Peek(br.Buffered())
+	b = bytes.TrimLeft(b, " \t\r\n")
+	return len(b) > 0 && b[0] != '{' && b[0] != '['
 }
 
 // passthroughReply 原样写回上游的成功回复，顺带读出用量。
