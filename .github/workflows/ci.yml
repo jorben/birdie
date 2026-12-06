@@ -179,6 +179,8 @@ jobs:
           if (Test-Path $dir) { throw "$dir is still there after uninstalling" }
           foreach ($d in $data) { if (Test-Path $d) { throw "--uninstall-cleanup did not run: $d is still there" } }
           Write-Output "installed to $dir, birdied $env:BIRDIE_VERSION, uninstalled with the cleanup"
+          # 没有 Daemon 在运行时 birdied version 的退出码是 2；Actions 的 pwsh 步骤以 $LASTEXITCODE 结束
+          exit 0
 
   plugin-module:
     # pkg/plugin 脱离 go.work 单独测试，确认它真的独立（D23）
