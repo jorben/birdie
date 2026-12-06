@@ -91,6 +91,20 @@ func respContentParts(raw json.RawMessage) []Part {
 	return out
 }
 
+// summaryOut 是写回上游的 reasoning 项的 summary：只有 type 和 text。respContent 是读各种内容用的
+// 通用结构，直接序列化会多出空的 refusal、image_url，ChatGPT 的后端按未知参数拒绝（W12 实测）。
+func summaryOut(s []respContent) []any {
+	out := []any{}
+	for _, c := range s {
+		typ := c.Type
+		if typ == "" {
+			typ = "summary_text"
+		}
+		out = append(out, map[string]string{"type": typ, "text": c.Text})
+	}
+	return out
+}
+
 func summaryText(s []respContent) string {
 	var texts []string
 	for _, c := range s {
@@ -165,7 +179,7 @@ func (responsesCodec) ParseRequest(body []byte, _ *Memory) (*Request, error) {
 			case "reasoning":
 				st := Unseal(it.EncryptedContent)
 				if st == nil {
-					raw := map[string]any{"type": "reasoning", "id": it.ID, "summary": nonNil(it.Summary)}
+					raw := map[string]any{"type": "reasoning", "id": it.ID, "summary": summaryOut(it.Summary)}
 					if it.EncryptedContent != "" {
 						raw["encrypted_content"] = it.EncryptedContent
 					}
@@ -385,7 +399,7 @@ func ResponsesUsage(raw []byte) (Usage, string, bool) {
 }
 
 func respReasoningState(it respItem, provider string) *State {
-	raw := map[string]any{"type": "reasoning", "id": it.ID, "summary": nonNil(it.Summary)}
+	raw := map[string]any{"type": "reasoning", "id": it.ID, "summary": summaryOut(it.Summary)}
 	if it.EncryptedContent != "" {
 		raw["encrypted_content"] = it.EncryptedContent
 	}

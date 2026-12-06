@@ -212,6 +212,15 @@ func (f *fakeUpstream) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(failBody))
 		return
 	}
+	if proto == "responses" {
+		// 和 ChatGPT 的后端一样拒绝 reasoning 项里的未知字段（W12 实测：summary 里多一个空的 image_url 就 400）
+		if bad := unknownReasoningField(body); bad != "" {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(400)
+			fmt.Fprintf(w, `{"error":{"message":"Unknown parameter: '%s'.","type":"invalid_request_error"}}`, bad)
+			return
+		}
+	}
 	raw, _ := json.Marshal(body)
 	turn2 := strings.Contains(string(raw), "Sunny, 22C")
 	stream := body["stream"] == true || strings.Contains(r.URL.Path, "streamGenerateContent")
@@ -569,4 +578,30 @@ func secondRequest(t *testing.T, proto, model string, stream bool, r reply) stri
 	}
 	b, _ := json.Marshal(m)
 	return string(b)
+}
+
+// unknownReasoningField 找 Responses 请求的 input 里 reasoning 项的未知字段，没有时返回空。
+func unknownReasoningField(body map[string]any) string {
+	items, _ := body["input"].([]any)
+	itemKeys := map[string]bool{"type": true, "id": true, "summary": true, "encrypted_content": true, "content": true, "status": true}
+	for i, iv := range items {
+		it, _ := iv.(map[string]any)
+		if it["type"] != "reasoning" {
+			continue
+		}
+		for k := range it {
+			if !itemKeys[k] {
+				return fmt.Sprintf("input[%d].%s", i, k)
+			}
+		}
+		sum, _ := it["summary"].([]any)
+		for j, sv := range sum {
+			for k := range sv.(map[string]any) {
+				if k != "type" && k != "text" {
+					return fmt.Sprintf("input[%d].summary[%d].%s", i, j, k)
+				}
+			}
+		}
+	}
+	return ""
 }
