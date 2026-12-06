@@ -49,4 +49,6 @@ pi（`@earendil-works/pi-coding-agent`）：把 `pi-models.json` 复制成容器
 
 `pi-models.json` 里一个模型走 `openai-responses`、一个走 `anthropic-messages`（`baseUrl` 不带 `/v1`）。注意 `group/<id>` 在 birdie 里是 birdie 自己的路由组：要请求上游 magpie 的组，先在 birdie 里建同名的组，成员写 `<provider>/group/<id>`。
 
+`run-pi.sh <model>` 在新容器里用 pi 跑一个“运行、修两处 bug、再运行”的任务；`switch-mp.sh <chat|anthropic|responses|gemini>` 把 provider `mp` 的端点换成只有那一种协议（这两个脚本里的路径按 2026-12-06 那次的 `/tmp/bdagent` 写死，照着改）。
+
 结束后 `docker rm -f bd-daemon` 会删掉容器里的数据目录（包括插件账号的凭证）。
