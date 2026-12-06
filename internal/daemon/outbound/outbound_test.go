@@ -3,6 +3,7 @@ package outbound
 import (
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/jorben/birdie/internal/x/testenv"
@@ -75,10 +76,37 @@ func TestClientCached(t *testing.T) {
 	if a != b {
 		t.Fatal("not reused")
 	}
-	if a.Transport.(*http.Transport).Proxy != nil {
+	if Transport(a).Proxy != nil {
 		t.Fatal("direct has a proxy")
 	}
 	if _, err := Client("ftp://x"); err == nil {
 		t.Fatal("bad proxy accepted")
+	}
+}
+
+// 出站请求带 birdie/<版本> 的 User-Agent；已经设了的（插件按厂商要求设的）不动，也不改调用方的请求。
+func TestUserAgent(t *testing.T) {
+	got := make(chan string, 2)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { got <- r.Header.Get("User-Agent") }))
+	defer srv.Close()
+	c, err := Client("direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	req, _ := http.NewRequest("GET", srv.URL, nil)
+	resp, err := c.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if ua := <-got; !strings.HasPrefix(ua, "birdie/") || req.Header.Get("User-Agent") != "" {
+		t.Fatalf("%q, caller's request %v", ua, req.Header)
+	}
+	req, _ = http.NewRequest("GET", srv.URL, nil)
+	req.Header.Set("User-Agent", "codex_cli_rs/0.159.0")
+	resp, _ = c.Do(req)
+	resp.Body.Close()
+	if ua := <-got; ua != "codex_cli_rs/0.159.0" {
+		t.Fatalf("%q", ua)
 	}
 }

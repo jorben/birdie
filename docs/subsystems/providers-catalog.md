@@ -12,6 +12,10 @@
 - **代理**：空表示跟随环境变量（`HTTPS_PROXY` / `HTTP_PROXY` / `NO_PROXY`，这两个都没有时读 `ALL_PROXY`），`direct` 表示不走代理，或者一个 `http://`、`https://`、`socks5://` 地址。地址里有密码时整段加密存储，响应里密码显示为 `***`；`PUT` 原样带回这个打了码的值表示不变。
 - **并发修改**：每次用户修改 `revision` 加一，`PUT` 必须带读到的 `revision`，不一致返回 `409 revision_conflict`。后台刷新模型列表不改 `revision`。
 
+## 出站请求
+
+都经 `internal/daemon/outbound` 的客户端发出（推理转发、拉模型列表、测试连接、模型目录，以及插件的 `Host.HTTPClient()`）。没有设 `User-Agent` 的请求带 `birdie/<版本>`；已经设了的不动（例如 Codex 插件按厂商的要求自称 Codex CLI）。不转发 Agent 自己的 `User-Agent`。
+
 ## 模型列表
 
 - 来源：厂商的 `/models`。协议按端点自动选（chat / responses → anthropic → gemini）；Google 预设用 Gemini 原生的 `models` 接口（会去掉 `models/` 前缀，只留支持 `generateContent` 的）。Anthropic 和 Gemini 的列表会翻页。

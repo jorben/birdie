@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/jorben/birdie/internal/daemon/buildinfo"
 )
 
 // Direct 是 provider proxy 的取值：不走任何代理。
@@ -87,7 +89,7 @@ func Client(proxy string) (*http.Client, error) {
 	default:
 		tr.Proxy = FromEnvironment
 	}
-	c := &http.Client{Transport: tr}
+	c := &http.Client{Transport: &uaTransport{base: tr}}
 	clients[proxy] = c
 	return c, nil
 }
@@ -150,4 +152,31 @@ func noProxy(host, list string) bool {
 		}
 	}
 	return false
+}
+
+// userAgent 是发给上游的 User-Agent：birdie/<版本>。不设的话是 Go 默认的 Go-http-client/1.1，
+// 厂商那边分不出是谁。
+var userAgent = sync.OnceValue(func() string { return "birdie/" + buildinfo.Read().Version })
+
+// UserAgent 是 birdied 出站请求的 User-Agent。
+func UserAgent() string { return userAgent() }
+
+// uaTransport 给没有 User-Agent 的请求补上 birdie 的：已经设了的（插件按厂商的要求设的）不动。
+type uaTransport struct{ base *http.Transport }
+
+func (t *uaTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if req.Header.Get("User-Agent") == "" {
+		req = req.Clone(req.Context()) // RoundTripper 不能改调用方的请求
+		req.Header.Set("User-Agent", userAgent())
+	}
+	return t.base.RoundTrip(req)
+}
+
+// Transport 返回 c 底层的 *http.Transport（测试用）。
+func Transport(c *http.Client) *http.Transport {
+	if u, ok := c.Transport.(*uaTransport); ok {
+		return u.base
+	}
+	t, _ := c.Transport.(*http.Transport)
+	return t
 }

@@ -299,6 +299,9 @@ func TestMatrix(t *testing.T) {
 						t.Fatalf("turn 1: %d %s", status, body)
 					}
 					checkUpstreamTurn1(t, upstream, e.up.last(upstream), stream)
+					if ua := e.up.lastHeader(upstream).Get("User-Agent"); !strings.HasPrefix(ua, "birdie/") {
+						t.Errorf("upstream User-Agent %q", ua)
+					}
 					r := readReply(t, client, stream, body)
 					if r.text != "Checking the weather." || r.thinking != "Let me check." || r.toolName != "get_weather" || r.toolArgs["city"] != "Paris" || (r.toolID == "" && client != "gemini") {
 						t.Fatalf("turn 1 reply: %+v\n%s", r, body)
