@@ -550,7 +550,7 @@ IR 的推理 `Part` 带一个不透明字段：来源（上游协议、provider�
 
 ### 8.4 `apiVersion`
 
-M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段时间 `apiVersion` 用 `0.x`，不承诺兼容；M2 发布时定为 `1.0`，之后按 architecture.md §4.2 的兼容策略执行（§12 第 3 条，architecture.md §4.2 已同步写明这个开发期例外）。
+M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段时间 `apiVersion` 用 `0.x`，不承诺兼容；M2 发布时定为 `1.0`（2026-12-07 M2 计划评审改为 M3 发布时，见 [../m2/01-plan.md](../m2/01-plan.md) §11.1 第 17 条），之后按 architecture.md §4.2 的兼容策略执行（§12 第 3 条，architecture.md §4.2 已同步写明这个开发期例外）。
 
 ## 9. 插件宿主与构建
 
@@ -688,7 +688,7 @@ M1 和 M2 期间桌面端还在开发，管理 API 肯定会改，所以这段�
 | --- | --- | --- | --- |
 | 1 | module 路径 | `github.com/jorben/birdie`，插件接口是 `github.com/jorben/birdie/pkg/plugin`；architecture.md 里主仓库的示例路径已同步替换 | 插件仓库的 `go.mod` 会依赖这个路径，越早定下越省事 |
 | 2 | provider 的 key 是否加密存储 | 加密，和订阅凭证同一套机制（§4.4） | 代价很小，备份和同步盘泄露时多一层保护 |
-| 3 | `apiVersion` | M1–M2 期间用 `0.x`，不承诺兼容；M2 发布时定为 `1.0`（§8.4）；architecture.md §4.2 已同步 | 桌面端开发期间管理 API 肯定会改 |
+| 3 | `apiVersion` | M1–M2 期间用 `0.x`，不承诺兼容；M2 发布时定为 `1.0`（§8.4；后改为 M3 发布时）；architecture.md §4.2 已同步 | 桌面端开发期间管理 API 肯定会改 |
 | 4 | 用量账本的文件 | 按月分文件（`usage/2026-12.jsonl`），不用 magpie 的单个 `usage.jsonl`（§4.2） | 按月清理简单，汇总时只需读相关月份 |
 | 5 | 插件 id 和 provider id | 共用一个命名空间（§6.1、§7.2）；冲突时插件的账号停用并报 `plugin_id_conflict`，provider 改名后恢复（§9.2） | 两者都是模型名的前缀，必须唯一 |
 | 6 | 运维子命令怎么改数据 | 类似 docker CLI：只经本机控制 socket 请 Daemon 执行，从不自己改文件；Daemon 没在运行或没有权限时报对应的错误；`daemon.lock` 只用来保证一个数据目录只有一个 Daemon（§4.3、§5.4，architecture.md D34） | Daemon 是唯一的写入者，不需要监视文件，改动立即生效；控制 socket 靠文件权限授权，第一组管理 header 还不存在时也能用 |
