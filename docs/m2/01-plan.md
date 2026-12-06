@@ -497,6 +497,7 @@ M2 只有本地实例，是 architecture.md §3.1 完整流程的子集：
   - **设置页先做桌面端自己的部分**（主题、语言、版本），其余页面是占位，等 W5、W6、W9。
   - **`spike/desktop/` 和 `spike-desktop.yml` 已删**，代码留在提交 `652c774`。CI 的 Linux job 加了 `mygo i18n check`、`mygo generate` 后检查 `catalog_gen.go` 没有变化、`mygo vet`（用 Node.js 24 读 `mygo.config.ts`）。
   - **从右到左**：`ui.Tester` 的 `SetDirection` 没有镜像这个布局，`ar-XB` 只在真实窗口里看过（是镜像的）；`en-XA` 在测试里检查每一页的文字都经过文案函数。
+- W2 已于 2026-12-07 完成，见 [../subsystems/edit.md](../subsystems/edit.md)：`pkg/edit` 和 `internal/x/filememo` 连同 magpie 的 620 个测试原样移植，三个平台的 CI 都跑；`appdir.Gone` 换成调用方设置的钩子 `edit.MissingDir`（W7 由 `localhost` 设置）；YAML 用上游的 `gopkg.in/yaml.v3`；解析库的版本和 magpie 快照相同，登记在 `thirdParty`。
 
 **自用节点**：W0–W5、W7、W8 里的 Claude Code 和 Codex，再加 W9 的 Agents 页。到这里就能用桌面端装好本地 Daemon、添加 provider、把自己的 Agent 接上去日常使用，之后的工作在真实使用中验证。自己用的是带 Codex 插件的自定义构建时，插件的确认和账号授权在 M2 里还没有界面，仍然用 `birdied plugins confirm` 和 curl。
 

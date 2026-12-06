@@ -49,9 +49,19 @@ var thirdParty = []string{
 	"golang.org/x/image",
 	"golang.org/x/net",
 	"golang.org/x/text",
+	// pkg/edit 和 internal/x/filememo 的解析库和文件监视（W2），见 editModules
+	"gopkg.in/yaml.v3",
+	"github.com/pelletier/go-toml/v2",
+	"github.com/tidwall/gjson",
+	"github.com/tidwall/match",
+	"github.com/tidwall/pretty",
+	"github.com/tidwall/jsonc",
+	"github.com/fsnotify/fsnotify",
+	"golang.org/x/sys",
 }
 
-// editModules 是 pkg/edit 可以依赖的解析库（W2 移植时引入，届时同步登记到 thirdParty）。
+// editModules 是 pkg/edit 可以依赖的第三方模块：解析库，以及 internal/x/filememo 用的 fsnotify
+// （它在 Windows 上用 golang.org/x/sys）。每一个也都在 thirdParty 里。
 var editModules = []string{
 	"gopkg.in/yaml.v3",
 	"github.com/pelletier/go-toml/v2",

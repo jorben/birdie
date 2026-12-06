@@ -211,7 +211,7 @@ func TestRulesAllowValidGraph(t *testing.T) {
 	}
 }
 
-// pkg/edit 可以用 editModules 里的解析库（它们在 W2 引入时才登记进 thirdParty，所以这里只跑 editRules）。
+// pkg/edit 可以用 editModules 里的解析库；这里构造的依赖图只跑 editRules。
 func TestEditRulesAllowParsers(t *testing.T) {
 	g := newGraph([]Package{
 		pkg(editPkg, mainModule, "gopkg.in/yaml.v3", "github.com/tidwall/gjson", xPkgs+"/steady", "fmt"),
