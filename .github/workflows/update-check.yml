@@ -1,0 +1,70 @@
+# 自动更新的检查（docs/m2/01-plan.md §8、W11 的验收），手动运行：在 Windows runner 上静默安装旧版本
+# （from），打开自动下载；先关着“接收预发布版本”运行一次，应当不动；再打开它运行一次，应当更新到
+# 已发布的新版本（to）。macOS、Linux 的同一检查在本机和容器里做过（docs/subsystems/release.md）。
+name: update check
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: "Installed version, e.g. 0.2.0-rc.1"
+        required: true
+      to:
+        description: "Published (pre)release it should update to, e.g. 0.2.0-rc.2"
+        required: true
+      prerelease:
+        description: "The target is a prerelease (the app needs \"Receive prereleases\" on)"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    name: update (windows)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      FROM: ${{ inputs.from }}
+      TO: ${{ inputs.to }}
+      PRERELEASE: ${{ inputs.prerelease }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: install the old version, check the control, then update
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          gh release download "v$env:FROM" --repo $env:GITHUB_REPOSITORY --pattern "birdie-setup-$env:FROM-amd64.exe"
+          Start-Process ".\birdie-setup-$env:FROM-amd64.exe" -ArgumentList '/S' -Wait
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\birdie'
+          $data = Join-Path $env:APPDATA 'birdie-desktop'
+          New-Item -ItemType Directory -Force $data | Out-Null
+          function Version { (& (Join-Path $dir 'bin\birdied.exe') version 2>&1 | Out-String) -replace '(?s).*Version:\s+(\S+).*', '$1' }
+          function Run($seconds) {
+            $p = Start-Process (Join-Path $dir 'birdie.exe') -PassThru
+            Start-Sleep -Seconds $seconds
+            Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+            Start-Sleep -Seconds 5
+          }
+          # 自动下载并安装，不弹更新窗口（MyGo 更新插件的 updater.json）
+          Set-Content (Join-Path $data 'updater.json') '{"automaticChecks":true,"automaticDownloads":true}'
+          Write-Output "installed: $(Version)"
+          if ($env:PRERELEASE -eq 'true') {
+            Set-Content (Join-Path $data 'prefs.json') '{"version":1}'
+            Run 45
+            $v = Version
+            Write-Output "with prereleases off: $v"
+            if ($v -ne "v$env:FROM") { throw "updated to $v without prereleases on" }
+            Set-Content (Join-Path $data 'prefs.json') '{"version":1,"prereleases":true}'
+          }
+          Run 90
+          $v = Version
+          Write-Output "after the update: $v"
+          Get-Content (Join-Path $data 'updater.json')
+          if ($v -ne "v$env:TO") { throw "expected v$env:TO, got $v" }
+          $p = Start-Process (Join-Path $dir 'birdie.exe') -PassThru
+          Start-Sleep -Seconds 8
+          Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+          Select-String -Path (Join-Path $env:LOCALAPPDATA 'birdie-desktop\logs\desktop.log') -Pattern 'msg=starting' | Select-Object -Last 1
+          exit 0
