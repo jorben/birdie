@@ -48,7 +48,7 @@ W13 做了什么：
 
 | 事项 | 需要什么 | 步骤 |
 | --- | --- | --- |
-| W14 的手动项 | 三个平台的真机 | [02-desktop-spike.md](02-desktop-spike.md) |
+| W14 的手动项 | 三个平台的真机 | [02-desktop-spike.md](02-desktop-spike.md)；已排进 M2 的 W12（[../m2/01-plan.md](../m2/01-plan.md) §10） |
 | Codex：Team 账号的 `Subject`、设备码的完整流程、真实厂商上的刷新 | Team 账号；在账号的安全设置里开启设备代码登录 | [07](07-codex-prototype.md) §1 |
 | 退出验收时新建的 ChatGPT 会话（W12 一次、真实 Agent 验收一次） | ChatGPT 的安全设置 | — |
 

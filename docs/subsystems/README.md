@@ -17,3 +17,5 @@ M1（Daemon）各部分的实际设计，和 [M1 计划](../m1/01-plan.md) 不�
 | [build.md](build.md) | `birdie-build` 和发版检查 | `cmd/birdie-build` |
 
 测试的分布见 [M1 计划](../m1/01-plan.md) §10；M1 的验收结果见 [../m1/08-acceptance.md](../m1/08-acceptance.md)。
+
+桌面端（M2）的各部分还没有实现，计划见 [M2 计划](../m2/01-plan.md)。
