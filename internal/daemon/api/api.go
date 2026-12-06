@@ -49,6 +49,9 @@ type Server struct {
 	Info func() api.Info
 	// Version 生成控制 socket 上 GET /control/v1/version 的响应。
 	Version func() api.ControlVersion
+	// Stop 请 Daemon 优雅退出（控制 socket 上的 POST /control/v1/stop），和收到 SIGTERM 一样。
+	// 只发起，不等退出完成。
+	Stop func()
 	// InstanceID 用于 /healthz。
 	InstanceID string
 }
@@ -148,6 +151,17 @@ func (s *Server) ControlHandler() http.Handler {
 	}
 	p := api.ControlPrefix
 	mux.HandleFunc("GET "+p+"/version", func(w http.ResponseWriter, r *http.Request) { writeJSON(w, http.StatusOK, s.Version()) })
+	mux.HandleFunc("POST "+p+"/stop", func(w http.ResponseWriter, r *http.Request) {
+		v := s.Version()
+		writeJSON(w, http.StatusAccepted, api.ControlStopping{ProcessID: v.ProcessID, InstanceID: v.InstanceID})
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		if s.Stop != nil {
+			s.Log.Info("stop requested over the control socket")
+			s.Stop()
+		}
+	})
 	mux.HandleFunc("GET "+p+"/admin-headers", local(s.listHeaders))
 	mux.HandleFunc("POST "+p+"/admin-headers", local(s.addHeader))
 	mux.HandleFunc("POST "+p+"/admin-headers/{name}/rotate", local(s.rotateHeader))
@@ -341,7 +355,8 @@ func boolParam(r *http.Request, name string) (bool, error) {
 }
 
 func (s *Server) keyOut(k auth.Key) api.Key {
-	out := api.Key{ID: k.ID, Owner: k.Owner, Name: k.Name, Prefix: k.Prefix, Models: k.Models, CreatedAt: k.CreatedAt}
+	out := api.Key{ID: k.ID, Owner: k.Owner, Name: k.Name, Prefix: k.Prefix, Models: k.Models, CreatedAt: k.CreatedAt,
+		LastUsedAt: s.Auth.Keys.LastUsed(k.ID)}
 	if name, ok := s.Auth.OwnerName(k.Owner); ok {
 		out.OwnerName = name
 	} else {

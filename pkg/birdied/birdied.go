@@ -33,6 +33,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return runAdminHeader(args, stdout, stderr)
 	case "version":
 		return runVersion(args, stdout, stderr)
+	case "stop":
+		return runStop(args, stdout, stderr)
 	case "plugins":
 		return runPlugins(args, stdout, stderr)
 	case "help":
@@ -52,6 +54,7 @@ Commands:
   serve         run the daemon (default)
   admin-header  list, add, rotate or remove admin header groups
   plugins       list or confirm the plugins built in
+  stop          ask the running daemon to exit gracefully, and wait for it
   version       show the version of this binary and of the running daemon
 
 Run "birdied <command> -h" for a command's flags.

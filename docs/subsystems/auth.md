@@ -28,6 +28,7 @@ ah_7k3q9v2mxw4p	laptop	X-Birdie-Admin-Key	sha256:9f86d0…	2026-12-05T10:00:00Z
 - `owner` 是签发请求所用那组管理 header 的组 id，由 Daemon 从认证信息里取，不接受客户端自报。
 - 签发只签发；`RevokeByName(owner, name, keep)` 吊销同一 owner 下同名的其他 key，幂等。
 - `models` 为空表示全部模型；推理面在 W5 起按解析后的规范名检查。
+- **最近一次使用**（M2 §5.8）：每次 `Verify` 通过时在内存里记下这个 key 的时间，`GET /keys` 的每一项带 `lastUsedAt`（这次启动以来没用过时省略）。不写进 `keys.json`：否则每个推理请求都要写一次文件。重启后为空。桌面端用它确认 Agent 的接入真的生效了。
 
 ## 删除管理 header 时连带吊销
 

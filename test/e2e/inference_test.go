@@ -7,9 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"runtime"
 	"strings"
-	"syscall"
 	"testing"
 	"time"
 
@@ -17,7 +15,7 @@ import (
 	"github.com/jorben/birdie/pkg/client"
 )
 
-// chatUpstream 是只有 Chat 协议的假厂商。模型叫 slow 时先发一段，停 1.5 秒再发完（测 SIGTERM）；
+// chatUpstream 是只有 Chat 协议的假厂商。模型叫 slow 时先发一段，停 1.5 秒再发完（测 birdied stop）；
 // 收到第一个请求时把 started 关掉。
 func chatUpstream(t *testing.T, started chan struct{}) *httptest.Server {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +68,7 @@ func (d *daemon) post(path, key string, hdr map[string]string, body string) (int
 }
 
 // 计划 §10 的 e2e 全流程：生成管理 header → 添加 provider → 签发 key → 四种协议各发一次请求 →
-// 查用量；SIGTERM 时进行中的推理流正常结束（Unix）。
+// 查用量；GET /keys 的 lastUsedAt；birdied stop 时进行中的推理流正常结束（三个平台）。
 func TestInferenceFullFlow(t *testing.T) {
 	started := make(chan struct{})
 	up := chatUpstream(t, started)
@@ -85,6 +83,10 @@ func TestInferenceFullFlow(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if k := findKey(t, c, key.ID); !k.LastUsedAt.IsZero() {
+		t.Fatalf("lastUsedAt before any request: %v", k.LastUsedAt)
+	}
+	before := time.Now().Add(-time.Second)
 	requests := []struct {
 		path, body string
 		hdr        map[string]string
@@ -120,10 +122,19 @@ func TestInferenceFullFlow(t *testing.T) {
 	if strings.Contains(d.log.String(), "sk-upstream-key") || strings.Contains(d.log.String(), key.Secret) {
 		t.Fatal("a key reached the log")
 	}
-
-	if runtime.GOOS == "windows" {
-		return // Windows 不能给别的进程发 SIGTERM（计划 §4.5）
+	// GET /keys 的 lastUsedAt：用过的 key 有，没用过的没有（docs/m2/01-plan.md §5.8）
+	if k := findKey(t, c, key.ID); k.LastUsedAt.Before(before) || k.LastUsedAt.After(time.Now().Add(time.Second)) {
+		t.Fatalf("lastUsedAt after requests: %v", k.LastUsedAt)
 	}
+	idle, err := c.IssueKey(ctx, api.KeyCreate{Name: "idle"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := findKey(t, c, idle.ID); !k.LastUsedAt.IsZero() {
+		t.Fatalf("an unused key has lastUsedAt %v", k.LastUsedAt)
+	}
+
+	// birdied stop 时进行中的推理流正常结束，三个平台一样（Windows 没有 SIGTERM，桌面端靠它停 Daemon）
 	type result struct {
 		status int
 		body   string
@@ -139,14 +150,34 @@ func TestInferenceFullFlow(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("the slow stream didn't start")
 	}
-	if err := d.cmd.Process.Signal(syscall.SIGTERM); err != nil {
-		t.Fatal(err)
-	}
+	stopped := make(chan string, 1)
+	go func() {
+		code, out, errOut := birdied(t, "stop", "--json", "--data-dir", d.dir)
+		stopped <- fmt.Sprintf("%d %s%s", code, out, errOut)
+	}()
 	res := <-done
 	if res.status != 200 || !strings.Contains(res.body, "world") || !strings.Contains(res.body, "message_stop") {
-		t.Fatalf("stream cut by SIGTERM: %d %s", res.status, res.body)
+		t.Fatalf("stream cut by birdied stop: %d %s", res.status, res.body)
 	}
 	if err, exited := d.wait(15 * time.Second); !exited || err != nil {
-		t.Fatalf("birdied after SIGTERM: exited=%v err=%v\n%s", exited, err, d.log.String())
+		t.Fatalf("birdied after stop: exited=%v err=%v\n%s", exited, err, d.log.String())
 	}
+	if got := <-stopped; !strings.HasPrefix(got, "0 ") || !strings.Contains(got, `"stopped": true`) {
+		t.Fatalf("birdied stop: %s", got)
+	}
+}
+
+func findKey(t *testing.T, c *client.Client, id string) api.Key {
+	t.Helper()
+	keys, err := c.Keys(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range keys {
+		if k.ID == id {
+			return k
+		}
+	}
+	t.Fatalf("key %s not listed", id)
+	return api.Key{}
 }

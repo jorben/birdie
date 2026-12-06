@@ -9,8 +9,12 @@ import (
 	"time"
 )
 
-// Version 是管理 API 的版本（主版本.次版本）。
-const Version = "0.1"
+// Version 是管理 API 的版本（主版本.次版本）。M2 期间是 0.x：每次改动管理 API（包括控制 socket）
+// 的形状都把次版本加一，桌面端要求和本地 Daemon 完全一致（docs/m2/01-plan.md §4.4、§5.8）。
+//
+//	0.1  M1
+//	0.2  GET /keys 的 lastUsedAt；控制 socket 的 POST /control/v1/stop
+const Version = "0.2"
 
 // Prefix 是管理 API 的路径前缀。
 const Prefix = "/api/v1"
@@ -104,6 +108,9 @@ type Key struct {
 	Prefix       string    `json:"prefix"`
 	Models       []string  `json:"models,omitempty"`
 	CreatedAt    time.Time `json:"createdAt"`
+	// LastUsedAt 是最近一次通过认证的时间（推理请求带着它进来）。只在 Daemon 的内存里，重启后、
+	// 以及这次启动以来没用过时省略。桌面端用它确认 Agent 的接入生效了（docs/m2/01-plan.md §7.3）。
+	LastUsedAt time.Time `json:"lastUsedAt,omitzero"`
 }
 
 // KeyCreate 是 POST /api/v1/keys 的请求。owner 由 Daemon 从认证信息里取，不接受客户端自报。
@@ -175,6 +182,14 @@ const (
 	ControlProtocol       = "1"
 	ControlProtocolHeader = "X-Birdie-Control-Protocol"
 )
+
+// ControlStopping 是控制 socket 上 POST /control/v1/stop 的响应（202）：Daemon 开始优雅退出，
+// 和收到 SIGTERM 一样等进行中的请求，最多 --shutdown-timeout。客户端等控制 socket 不再应答，
+// 才算退出完成。
+type ControlStopping struct {
+	ProcessID  int    `json:"pid"`
+	InstanceID string `json:"instanceId"`
+}
 
 // ControlVersion 是控制 socket 上 GET /control/v1/version 的响应。
 type ControlVersion struct {

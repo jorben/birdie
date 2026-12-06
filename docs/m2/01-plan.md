@@ -180,7 +180,7 @@ birdie/
 
 **Windows 上的两个问题**，W4 最先解决，方案定不下来时其余部分都不用做：
 
-- **控制台窗口**：`birdied.exe` 是控制台程序，任务计划在用户的登录会话里运行它时会弹出一个常驻的控制台窗口，任务的“隐藏”选项管不了这个。做法：Windows 上的 `birdied.exe` 编成 GUI 子系统（`-H windowsgui`），启动时 `AttachConsole(ATTACH_PARENT_PROCESS)`，这样从终端运行子命令照常有输出，被任务计划或桌面端启动时没有窗口；经管道读输出不受影响。这是 Daemon 侧的改动（§5.8），要在真实的 Windows 桌面上确认：登录后没有窗口，`birdied version` 在 cmd 和 PowerShell 里都有输出。行不通时改用一个隐藏窗口的启动器。
+- **控制台窗口**：`birdied.exe` 是控制台程序，任务计划在用户的登录会话里运行它时会弹出一个常驻的控制台窗口，任务的“隐藏”选项管不了这个。做法（W4 定稿）：同一个 main 包在 Windows 上编两份，控制台程序 `birdied.exe` 给终端用，`-H windowsgui` 链接的 `birdiedw.exe` 给任务计划和桌面端用；经管道读输出不受影响。原计划的“编成 GUI 程序再 `AttachConsole`”不用：shell 不等 GUI 程序结束（magpie #3737）。要在真实的 Windows 桌面上确认：登录后没有窗口（W12）。
 - **非管理员账户**：安装包是免管理员安装的，但 CI 的 Windows runner 是管理员，普通用户能不能创建登录触发的任务，CI 测不出来。W12 在非管理员账户上验证；不行就改用 `HKCU\…\Run`。
 - 未签名的可执行文件加登录自启加监听端口，容易被 Defender 的启发式规则拦下，记在风险表里（§12）。
 
@@ -498,6 +498,7 @@ M2 只有本地实例，是 architecture.md §3.1 完整流程的子集：
   - **`spike/desktop/` 和 `spike-desktop.yml` 已删**，代码留在提交 `652c774`。CI 的 Linux job 加了 `mygo i18n check`、`mygo generate` 后检查 `catalog_gen.go` 没有变化、`mygo vet`（用 Node.js 24 读 `mygo.config.ts`）。
   - **从右到左**：`ui.Tester` 的 `SetDirection` 没有镜像这个布局，`ar-XB` 只在真实窗口里看过（是镜像的）；`en-XA` 在测试里检查每一页的文字都经过文案函数。
 - W2 已于 2026-12-07 完成，见 [../subsystems/edit.md](../subsystems/edit.md)：`pkg/edit` 和 `internal/x/filememo` 连同 magpie 的 620 个测试原样移植，三个平台的 CI 都跑；`appdir.Gone` 换成调用方设置的钩子 `edit.MissingDir`（W7 由 `localhost` 设置）；YAML 用上游的 `gopkg.in/yaml.v3`；解析库的版本和 magpie 快照相同，登记在 `thirdParty`。
+- W4 的 Daemon 侧（§5.8）已于 2026-12-07 完成，见 [../subsystems/daemon-server.md](../subsystems/daemon-server.md)、[auth.md](../subsystems/auth.md)：`birdied stop`（控制 socket 的 `POST /control/v1/stop`，和 SIGTERM 同一条退出路径，默认等到退出完成；e2e 在三个平台上确认进行中的流完整结束）；`version`、`admin-header` 等的 `--json`；`GET /keys` 的 `lastUsedAt`（只在内存里）；`apiVersion` 改为 `0.2`。**Windows 的控制台窗口改了做法**：不编成 GUI 程序加 `AttachConsole`，而是同一个 main 包编两份，控制台程序 `birdied.exe` 给终端用，`-H windowsgui` 的 `birdiedw.exe` 给任务计划用。magpie 走过 `AttachConsole` 这条路：shell 不等 GUI 程序结束，提示符先回来，输出和输入都乱了（magpie #3737），最后另加了一个 `.com` 启动器。e2e 检查两份的 PE 子系统，Windows 上确认经管道读 `birdiedw` 的输出正常；登录后没有窗口仍要在真实的 Windows 桌面上看（W12）。
 
 **自用节点**：W0–W5、W7、W8 里的 Claude Code 和 Codex，再加 W9 的 Agents 页。到这里就能用桌面端装好本地 Daemon、添加 provider、把自己的 Agent 接上去日常使用，之后的工作在真实使用中验证。自己用的是带 Codex 插件的自定义构建时，插件的确认和账号授权在 M2 里还没有界面，仍然用 `birdied plugins confirm` 和 curl。
 

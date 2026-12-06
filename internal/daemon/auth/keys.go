@@ -45,6 +45,11 @@ type Keys struct {
 	path   string
 	keys   []Key
 	byHash map[string]int
+	// used 是每个 key（按 id）最近一次通过认证的时间。只在内存里，重启后为空：写盘会让每个请求
+	// 都写一次 keys.json（docs/m2/01-plan.md §5.8）。
+	usedMu sync.Mutex
+	used   map[string]time.Time
+	now    func() time.Time
 }
 
 // LoadKeys 读 path（不存在时为空）。读不出时返回错误，Daemon 拒绝启动。
@@ -165,19 +170,40 @@ func (k *Keys) revokeWhere(match func(Key) bool) ([]Key, error) {
 	return revoked, nil
 }
 
-// Verify 按明文查 key。
+// Verify 按明文查 key；查到时记下这个 key 最近一次使用的时间（LastUsed）。
 func (k *Keys) Verify(plain string) (Key, bool) {
 	if !strings.HasPrefix(plain, KeyPrefix) || len(plain) != len(KeyPrefix)+43 {
 		return Key{}, false
 	}
 	h := hashKey(plain)
 	k.mu.RLock()
-	defer k.mu.RUnlock()
 	i, ok := k.byHash[h]
+	var key Key
+	if ok {
+		key = k.keys[i]
+	}
+	k.mu.RUnlock()
 	if !ok {
 		return Key{}, false
 	}
-	return k.keys[i], true
+	now := time.Now
+	if k.now != nil {
+		now = k.now
+	}
+	k.usedMu.Lock()
+	if k.used == nil {
+		k.used = map[string]time.Time{}
+	}
+	k.used[key.ID] = now().UTC()
+	k.usedMu.Unlock()
+	return key, true
+}
+
+// LastUsed 是 id 最近一次通过认证的时间；这次启动以来没用过时为零值。
+func (k *Keys) LastUsed(id string) time.Time {
+	k.usedMu.Lock()
+	defer k.usedMu.Unlock()
+	return k.used[id]
 }
 
 func hashKey(plain string) string {

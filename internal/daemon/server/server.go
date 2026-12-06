@@ -49,6 +49,9 @@ type Runtime struct {
 // Run 启动 birdied，直到 ctx 结束；然后停止接受新连接，等进行中的请求结束（最多
 // cfg.ShutdownTimeout），清理 runtime.json 和 socket，释放锁。
 func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options) error {
+	// birdied stop（控制 socket 的 POST /control/v1/stop）和 SIGTERM 走同一条退出路径
+	ctx, requestStop := context.WithCancel(ctx)
+	defer requestStop()
 	dir, err := store.Open(cfg.DataDir)
 	if err != nil {
 		return err
@@ -156,6 +159,7 @@ func Run(ctx context.Context, cfg config.Config, log *slog.Logger, opts Options)
 		Bus:        bus,
 		Log:        log,
 		InstanceID: inst.ID,
+		Stop:       requestStop,
 		Info: func() pubapi.Info {
 			return pubapi.Info{
 				Version: bi.Version, APIVersion: pubapi.Version,
