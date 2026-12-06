@@ -134,12 +134,28 @@ func (geminiCodec) ParseRequest(body []byte, _ *Memory) (*Request, error) {
 	// Gemini 的函数调用常常没有 id：按名字排队，functionResponse 按顺序配对
 	pending := map[string][]string{}
 	for _, c := range in.Contents {
-		msg := Message{Role: "user"}
+		role := "user"
 		if c.Role == "model" {
-			msg.Role = "assistant"
+			role = "assistant"
+		}
+		msg := Message{Role: role}
+		// functionResponse 不管在哪个 role 下都是用户这一侧：Antigravity CLI（agy）把工具结果放在
+		// role "model" 的 content 里（参照 magpie #650），留在助手消息里时转到别的协议会丢掉
+		turn := func(r string) {
+			if msg.Role != r {
+				if len(msg.Parts) > 0 {
+					req.Messages = append(req.Messages, msg)
+				}
+				msg = Message{Role: r}
+			}
 		}
 		lastSig := ""
 		for _, p := range c.Parts {
+			if p.FunctionResponse != nil {
+				turn("user")
+			} else {
+				turn(role)
+			}
 			if p.ThoughtSignature != "" && p.ThoughtSignature != lastSig && !p.Thought {
 				lastSig = p.ThoughtSignature
 				msg.Parts = append(msg.Parts, Part{Kind: Thinking, State: gemState(p.ThoughtSignature, "")})
