@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/jorben/birdie/internal/desktop/agentdecl"
 	"github.com/jorben/birdie/internal/x/atomicfile"
 )
 
@@ -164,6 +165,18 @@ func fileHash(path string) (string, error) {
 		return "", err
 	}
 	return fmt.Sprintf("%x", sha256.Sum256(b)), nil
+}
+
+// recorded 是 applied 里记下的一个字段的值：密钥只记哈希；模型列表也只记哈希（Codex 的目录每个模型带
+// 20 KB 的指令，原样记下来 applied.json 会很大），同步时比较它有没有变。
+func recorded(f agentdecl.FieldWrite) string {
+	switch f.Kind {
+	case "secret":
+		return secretHash(f.Value)
+	case "modelList":
+		return fmt.Sprintf("sha256:%x", sha256.Sum256([]byte(agentdecl.Canonical(f.Value))))
+	}
+	return agentdecl.Canonical(f.Value)
 }
 
 func secretHash(raw json.RawMessage) string {

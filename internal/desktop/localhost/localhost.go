@@ -125,7 +125,7 @@ func (m *Manager) checkInference(ctx context.Context, info api.Info) error {
 func models(list []api.Model) []agentdecl.Model {
 	out := make([]agentdecl.Model, 0, len(list))
 	for _, x := range list {
-		out = append(out, agentdecl.Model{ID: x.ID, Name: x.Name, Context: x.Context, MaxOutput: x.MaxOutput, Efforts: x.Efforts})
+		out = append(out, agentdecl.Model{ID: x.ID, Name: x.Name, Context: x.Context, MaxOutput: x.MaxOutput, Efforts: x.Efforts, Input: x.Input})
 	}
 	return out
 }
@@ -294,11 +294,7 @@ func (m *Manager) write(plan []agentdecl.FileWrite, rec *Applied) error {
 			fa = &rec.Files[len(rec.Files)-1]
 		}
 		for _, f := range w.Fields {
-			if f.Kind == "secret" {
-				fa.Fields[f.Key] = secretHash(f.Value)
-			} else {
-				fa.Fields[f.Key] = agentdecl.Canonical(f.Value)
-			}
+			fa.Fields[f.Key] = recorded(f)
 		}
 	}
 	return m.rehash(rec)

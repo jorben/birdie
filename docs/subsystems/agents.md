@@ -1,6 +1,6 @@
 # 子系统：本地 Agent 管理与声明引擎
 
-> 代码：`pkg/agentdecl`（声明的类型和结构校验，只依赖标准库）、`internal/desktop/agentdecl`（引擎）、`internal/desktop/localhost`（接入、换模型、漂移、断开、同步）、`internal/desktop/app/agents`（内置声明，W8）。依据：[M2 计划](../m2/01-plan.md) §7，W7、W8；D37。
+> 代码：`pkg/agentdecl`（声明的类型和结构校验，只依赖标准库）、`internal/desktop/agentdecl`（引擎）、`internal/desktop/localhost`（接入、换模型、漂移、断开、同步）、`internal/desktop/agents`（内置声明）、`test/manual/agentwire`（容器里验收用的小工具）。依据：[M2 计划](../m2/01-plan.md) §7，W7、W8；D37。
 
 ## 声明（`pkg/agentdecl`）
 
@@ -40,6 +40,32 @@
 
 日志只记 Agent id、文件数、模型和 key 的前缀，不记值（§7.5）。
 
+## 首批 4 个 Agent（W8）
+
+四个都**完全由声明表达**（`internal/desktop/agents/decl`），没有 Agent 专属的 Go 代码；Codex 的模型目录用一个具名生成器。
+
+| Agent | 声明要点 | 依据 |
+| --- | --- | --- |
+| Claude Code | `~/.claude/settings.json`（`CLAUDE_CONFIG_DIR`），`env` 下的 `ANTHROPIC_BASE_URL`（推理地址，不带 `/v1`）、`ANTHROPIC_AUTH_TOKEN`、`ANTHROPIC_MODEL`；`ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU,FABLE}_MODEL`、`ANTHROPIC_SMALL_FAST_MODEL`、`CLAUDE_CODE_SUBAGENT_MODEL` 跟随主模型 | magpie `claude.go`；M1 的容器验收 |
+| Codex CLI | `~/.codex/config.toml`（`CODEX_HOME`）：`model_provider = "birdie"`、`model`、`model_catalog_json = "{{file:1}}"`，`[model_providers.birdie]` 的 `name`、`base_url`（加 `/v1`）、`wire_api = "responses"`、`experimental_bearer_token`；第二个文件 `birdie-models.json` 是 birdie 独占的模型目录，生成器 `codex-model-catalog` 写每个模型一项（`base_instructions` 是 Codex 自己给目录外模型的指令，openai/codex Apache-2.0；上下文窗口、推理档位、是否接受图片、`effective_context_window_percent` 95、Codex 必需的 `supports_parallel_tool_calls` 等） | magpie `codex.go`、`codexcat` |
+| OpenCode | `${XDG_CONFIG_HOME}/opencode/opencode.json`，用户已有 `opencode.jsonc` 时写它（`alt`），`OPENCODE_CONFIG_DIR`；`model = "birdie/{{model}}"`，`provider.birdie` 的 `npm: @ai-sdk/openai-compatible`、`options.baseURL`（加 `/v1`）、`options.apiKey`、`options.setCacheKey`，`models` 用 `modelList` 模板（名字、`limit.context`、`limit.output`） | magpie `agents.go` 的 OpenCode 部分 |
+| Antigravity CLI（agy） | `launch` 方式，两个 birdie 独占的文件都在 `~/.gemini/antigravity-cli/`：`birdie.env`（0600，`GOOGLE_GEMINI_BASE_URL`、`GEMINI_API_KEY`）和 `birdie-settings.json`（`modelProvider: gemini`、`model`、`customModelsConfig.customModels`，键是 `birdie/<模型>`，用 `mapKey`）。用户自己的 `settings.json` 不碰。启动命令 `agy --settings <birdie-settings.json> --model birdie/<模型>`；`LaunchLine` 生成先读 env 文件再运行它的一行（POSIX 在子 shell 里 `set -a; .`，PowerShell 逐行设 `env:`），key 不上命令行 | magpie `agy.go`（不写用户的 settings.json：baysonfox 的教训） |
+
+**真实 Agent 验收**（2026-12-07，`test/manual/agents/run-w8.sh`，镜像 `Dockerfile.w8`）：容器里先放一份用户自己的配置，用 `agentwire`（桌面端同一套 `localhost` 代码）接到容器里的 `birdied`（上游是 magpie），让 Agent 跑“运行 calc.js、修两处 bug、再运行”，再断开：
+
+| Agent（版本） | 模型 | 任务 | 接入后 | 断开后 |
+| --- | --- | --- | --- | --- |
+| Claude Code | `group/claude-sonnet-5-5` | 完成，输出 `5 6` | 没有漂移，`lastUsedAt` 有值 | 逐字节还原 |
+| Codex CLI 0.174.0 | `group/gpt-6-luna` | 完成 | 同上 | 逐字节还原，`birdie-models.json` 删掉 |
+| OpenCode | `group/gpt-6-luna` | 完成 | 同上 | 逐字节还原 |
+| agy | `group/claude-sonnet-5-5` | 完成（照复制出来的启动命令运行） | 同上 | birdie 的两个文件删掉；agy 启动时自己把 `settings.json` 重新排了版，内容不变 |
+
+agy 走 Gemini 模型（`group/gemini-4-neon`、`group/gemini-3-5-flash-lite`）时上游（magpie 背后的账号）返回 403，和 birdie 无关，所以换了一个模型；M1 的验收里这两个模型走通过。
+
+**Codex 断开时的 provider 表**（§7.4 要求开工时核实）：Codex CLI 0.174.0 上，断开（表随 `config.toml` 一起还原掉）之后 `codex exec resume --last` 恢复 birdie 期间的会话，不报“找不到 provider”，而是回到默认的 OpenAI provider（没登录时 401）。所以维持“整表删除，逐字节还原”，没有例外。
+
+**声明表达不了、暂缺的**（记在这里，不硬凑）：OpenCode 每个模型按推理档位的 `variants`（每个档位一项，需要“按档位展开”的模板；OpenCode 2 会自己给 openai-compatible 的模型补 low/medium/high）；agy 按档位重复登记的模型（`<模型>:<档位>` 加 `thinkingLevel`）；Claude Code 的 `/etc/claude-code/managed-settings.json` 优先级更高时的提示。三者都不影响接入和对话。
+
 ## 测试
 
 | 测试 | 内容 |
@@ -47,5 +73,7 @@
 | `pkg/agentdecl` | 合法的声明；每种必须拒绝的各一个用例：未知字段（顶层和字段里）、`schema` 太新、未知 `kind`/`connect`/`format`/`protocol`/生成器/模板变量、`{{model.*}}` 出现在列表之外、坏 id、带路径的 `bin`、没有模型字段、重复的键、没有 `secret`、坏 `shape`、坏 `dirEnv`、`{{apiKey}}` 不在 `secret` 里、`secret` 不用 `{{apiKey}}`、多余的 JSON 值；launch 的 `{{file:N}}` 越界 |
 | `internal/desktop/agentdecl` | 路径必须拒绝的：含 `..`、绝对路径、未知变量、`~/.ssh`、shell 启动文件、`LaunchAgents`、`systemd`、birdie 的数据目录；`dirEnv` 指到主目录外（非内置拒绝、内置允许、内置也不能进禁区）；符号链接逃逸（加载时拒绝；加载后把目录换成指向外面的链接，`Plan` 时拒绝，外面没有被写）。渲染和试写（端点后缀、密钥打码、`fixed` 原样、试写和实际写入一致、注释保留、数字和数组类型）。四种格式的写入、读回、删除后逐字节还原；`Prune` 保留用户另加的键；TOML 的数字、数组、内联表；坏文件读出 `ErrUnreadable`、写入拒绝且不动；`owned` 0600。加载：id 重复、键冲突、太新、路径越界各自被拒绝而其余照常；确认后生效，内容一变失去确认。`--check-agent` |
 | `internal/desktop/localhost` | **W7 的验收**，真实的 `birdied` 加假厂商，测试专用的假 Agent 声明（JSONC 加 TOML 两个文件，没有 Go 代码）：接入（同名旧 key 被清掉、BOM/CRLF/注释保留、用户的厂商 key 被覆盖）、换模型（跟随字段一起变，key 不换，未知模型被拒绝）、**期间没人动过时断开逐字节还原**、接入前不存在的文件被删、key 被吊销；**期间被改过时只去掉 birdie 的键**、用户的密钥放回去；漂移（replaced、unwired、实例离线和 key 被吊销是 unreachable、读不出来是 unknown 且断开不动坏文件）；一次推理请求之后 `lastUsedAt` 有值；**写配置失败时新 key 被吊销**、配置不变；**`stash.json` 读不出来时拒绝断开**；**本地 Daemon 换端口后 `moved`，同步后地址改到新的**、key 和模型不动；加 provider 后模型列表同步、不算漂移；主模型没了时标出来；第三方声明确认前不能接入，确认后接入、换模型、断开，key 名带 `ext-`；Daemon 离线时断开；`MissingDirHook`；检测 |
+
+`internal/desktop/agents`：内置声明都能加载、恰好是这四个；每个 Agent 一份真实格式的配置（Claude Code 带 BOM 和 CRLF、hooks、permissions 和用户自己的厂商 key；Codex 带注释、`[projects]`、`[mcp_servers]`；OpenCode 是带注释和尾逗号的 `opencode.jsonc`），以及“文件不存在”：接入后的每个键、用户自己的键都在、换模型（跟随字段一起）、没有漂移、期间没人动过时逐字节还原（不存在的删掉）；期间用户加了键、Agent 自己换了模型时报 `replaced`，断开后用户的键和加的键都在、birdie 的键没了（docs/m2/02-lessons.md §5 第 4 条）。Codex 的模型目录字段齐全、0600、`CODEX_HOME` 和 `CLAUDE_CONFIG_DIR` 生效。agy 不碰用户的 `settings.json`，`birdie.env` 0600，启动命令不含 key，用一个假的 agy 确认命令真的把两个变量交给了它。故意改坏：去掉 Claude Code 的一个跟随字段、去掉 OpenCode 的 `alt`，对应的测试失败。
 
 故意改坏：断开时不放回快照（`Restored` 为假，测试失败）；接入失败时不吊销新 key（测试列出留下的 key）；`Check` 不比较推理地址（换端口后测试报没有 `moved`）。

@@ -1,0 +1,27 @@
+{
+  "schema": "birdie.agent/v0",
+  "id": "claude-code",
+  "name": "Claude Code",
+  "protocol": "anthropic",
+  "detect": {"bin": ["claude"], "dir": ["~/.claude"]},
+  "connect": "config",
+  "files": [
+    {
+      "path": "~/.claude/settings.json",
+      "format": "json",
+      "dirEnv": ["CLAUDE_CONFIG_DIR"],
+      "fields": [
+        {"key": "env.ANTHROPIC_BASE_URL", "kind": "endpoint", "value": "{{endpoint}}"},
+        {"key": "env.ANTHROPIC_AUTH_TOKEN", "kind": "secret", "value": "{{apiKey}}"},
+        {"key": "env.ANTHROPIC_MODEL", "kind": "model", "value": "{{model}}"},
+        {"key": "env.ANTHROPIC_DEFAULT_OPUS_MODEL", "kind": "model", "value": "{{model}}", "follows": "env.ANTHROPIC_MODEL"},
+        {"key": "env.ANTHROPIC_DEFAULT_SONNET_MODEL", "kind": "model", "value": "{{model}}", "follows": "env.ANTHROPIC_MODEL"},
+        {"key": "env.ANTHROPIC_DEFAULT_HAIKU_MODEL", "kind": "model", "value": "{{model}}", "follows": "env.ANTHROPIC_MODEL"},
+        {"key": "env.ANTHROPIC_DEFAULT_FABLE_MODEL", "kind": "model", "value": "{{model}}", "follows": "env.ANTHROPIC_MODEL"},
+        {"key": "env.ANTHROPIC_SMALL_FAST_MODEL", "kind": "model", "value": "{{model}}", "follows": "env.ANTHROPIC_MODEL"},
+        {"key": "env.CLAUDE_CODE_SUBAGENT_MODEL", "kind": "model", "value": "{{model}}", "follows": "env.ANTHROPIC_MODEL"}
+      ]
+    }
+  ],
+  "notice": "restart"
+}

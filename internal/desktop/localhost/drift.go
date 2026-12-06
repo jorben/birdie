@@ -196,7 +196,7 @@ func (m *Manager) SyncModels(ctx context.Context, inst Instance, a *agentdecl.Ag
 	for _, w := range plan {
 		fa := rec.file(w.Path)
 		for _, f := range w.Fields {
-			if fa == nil || fa.Fields[f.Key] != agentdecl.Canonical(f.Value) {
+			if fa == nil || fa.Fields[f.Key] != recorded(f) {
 				changed = true
 			}
 		}

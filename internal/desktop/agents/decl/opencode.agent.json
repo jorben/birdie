@@ -1,0 +1,27 @@
+{
+  "schema": "birdie.agent/v0",
+  "id": "opencode",
+  "name": "OpenCode",
+  "protocol": "chat",
+  "detect": {"bin": ["opencode"], "dir": ["${XDG_CONFIG_HOME}/opencode"]},
+  "connect": "config",
+  "files": [
+    {
+      "path": "${XDG_CONFIG_HOME}/opencode/opencode.json",
+      "alt": ["opencode.jsonc"],
+      "format": "jsonc",
+      "dirEnv": ["OPENCODE_CONFIG_DIR"],
+      "fields": [
+        {"key": "model", "kind": "model", "value": "birdie/{{model}}"},
+        {"key": "provider.birdie.npm", "kind": "fixed", "value": "@ai-sdk/openai-compatible"},
+        {"key": "provider.birdie.name", "kind": "fixed", "value": "birdie"},
+        {"key": "provider.birdie.options.baseURL", "kind": "endpoint", "value": "{{endpoint}}"},
+        {"key": "provider.birdie.options.apiKey", "kind": "secret", "value": "{{apiKey}}"},
+        {"key": "provider.birdie.options.setCacheKey", "kind": "fixed", "value": true},
+        {"key": "provider.birdie.models", "kind": "modelList", "shape": "map",
+          "each": {"name": "{{model.name}}", "limit": {"context": "{{model.context}}", "output": "{{model.maxOutput}}"}}}
+      ]
+    }
+  ],
+  "notice": "restart"
+}

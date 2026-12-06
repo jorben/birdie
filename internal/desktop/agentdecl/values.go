@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/jorben/birdie/pkg/agentdecl"
@@ -17,6 +18,8 @@ type Model struct {
 	Context   int
 	MaxOutput int
 	Efforts   []string
+	// Input 是输入模态（text、image）
+	Input []string
 }
 
 // Vars 是渲染模板用的值。
@@ -180,6 +183,7 @@ func modelVals(base map[string]string, m Model) map[string]any {
 	vals["model.context"] = m.Context
 	vals["model.maxOutput"] = m.MaxOutput
 	vals["model.efforts"] = efforts
+	vals["model.images"] = slices.Contains(m.Input, "image")
 	return vals
 }
 
@@ -197,13 +201,23 @@ func Render(d *agentdecl.Decl, f agentdecl.Field, v Vars, files []string) (json.
 	if f.Kind == "modelList" {
 		var items []json.RawMessage
 		var keys []string
+		mapKey := f.MapKey
+		if mapKey == "" {
+			mapKey = "{{model.id}}"
+		}
 		for _, m := range v.Models {
-			item, err := renderJSON(f.Each, modelVals(base, m))
+			vals := modelVals(base, m)
+			item, err := renderJSON(f.Each, vals)
 			if err != nil {
 				return nil, fmt.Errorf("%s: %w", f.Key, err)
 			}
+			k, err := renderString(mapKey, vals)
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", f.Key, err)
+			}
+			ks, _ := k.(string)
 			items = append(items, item)
-			keys = append(keys, m.ID)
+			keys = append(keys, ks)
 		}
 		var b bytes.Buffer
 		if f.Shape == "map" {

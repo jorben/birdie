@@ -827,3 +827,12 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+================================================================================
+openai/codex — https://github.com/openai/codex
+internal/desktop/agentdecl/codex/prompt.md is Codex's base instructions for
+models its catalog does not list (codex-rs models-manager/prompt.md, tag
+rust-v0.166.0), taken through magpie's internal/codexcat. The desktop app
+writes it into the model catalog it hands Codex CLI, as Codex itself would
+send it. Copyright OpenAI. Licensed under the Apache License, Version 2.0;
+the license text is reproduced above with github.com/ebitengine/purego.

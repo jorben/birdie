@@ -101,6 +101,8 @@ type Field struct {
 	// Each、Shape 只用于 modelList：每个模型一项的模板，shape 是 array（数组）或 map（以模型 id 为键的对象）。
 	Each  json.RawMessage `json:"each,omitempty"`
 	Shape string          `json:"shape,omitempty"`
+	// MapKey 是 shape 为 map 时每一项的键的模板，默认 "{{model.id}}"（agy 的 "birdie/{{model.id}}"）。
+	MapKey string `json:"mapKey,omitempty"`
 	// Generator 是模板表达不了的值的具名生成器（目前只有 codex-model-catalog）。生成器实现在桌面端的
 	// Go 代码里，声明不能自带代码。
 	Generator string `json:"generator,omitempty"`
@@ -123,7 +125,7 @@ var (
 // 用在 launch 和字段的值里（Codex 的 model_catalog_json 指向 birdie 写的模型目录文件）。
 var (
 	Vars      = []string{"endpoint", "origin", "apiKey", "model", "instanceName"}
-	ModelVars = []string{"model.id", "model.name", "model.context", "model.maxOutput", "model.efforts"}
+	ModelVars = []string{"model.id", "model.name", "model.context", "model.maxOutput", "model.efforts", "model.images"}
 )
 
 var (
@@ -260,10 +262,19 @@ func (d *Decl) Validate() error {
 					bad("%s: modelList takes each, not value", fw)
 				}
 				checkVars(string(fl.Each), true, false, fw+".each", &errs)
+				if fl.MapKey != "" {
+					if fl.Shape != "map" {
+						bad("%s: mapKey is for shape map", fw)
+					}
+					if !strings.Contains(fl.MapKey, "{{model.id}}") {
+						bad("%s: mapKey must contain {{model.id}}", fw)
+					}
+					checkVars(fl.MapKey, true, false, fw+".mapKey", &errs)
+				}
 				continue
 			}
-			if len(fl.Each) > 0 || fl.Shape != "" {
-				bad("%s: each and shape are for modelList", fw)
+			if len(fl.Each) > 0 || fl.Shape != "" || fl.MapKey != "" {
+				bad("%s: each, shape and mapKey are for modelList", fw)
 			}
 			if len(fl.Value) == 0 {
 				bad("%s: value is missing", fw)

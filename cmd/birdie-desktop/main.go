@@ -11,12 +11,13 @@ import (
 	"os"
 
 	"github.com/jorben/birdie/internal/desktop/agentdecl"
+	"github.com/jorben/birdie/internal/desktop/agents"
 	"github.com/jorben/birdie/internal/desktop/app"
 )
 
 func main() {
 	if len(os.Args) == 3 && os.Args[1] == "--check-agent" {
-		if err := agentdecl.CheckFile(agentdecl.SystemEnv(), os.Args[2], app.BuiltinAgents(), os.Stdout); err != nil {
+		if err := agentdecl.CheckFile(agentdecl.SystemEnv(), os.Args[2], agents.Builtin(), os.Stdout); err != nil {
 			fmt.Fprintln(os.Stderr, "birdie-desktop --check-agent:", err)
 			os.Exit(1)
 		}

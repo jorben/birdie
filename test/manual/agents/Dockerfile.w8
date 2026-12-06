@@ -1,0 +1,7 @@
+# W8 的真实 Agent 验收：在 agy 镜像上再装 OpenCode
+# docker build -t birdie-agent-test:w8 -f test/manual/agents/Dockerfile.w8 test/manual/agents
+FROM birdie-agent-test:agy
+USER root
+RUN npm install -g opencode-ai && npm cache clean --force
+USER agent
+RUN opencode --version

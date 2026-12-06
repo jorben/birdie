@@ -1,0 +1,32 @@
+{
+  "schema": "birdie.agent/v0",
+  "id": "agy",
+  "name": "Antigravity CLI",
+  "protocol": "gemini",
+  "detect": {"bin": ["agy"], "dir": ["~/.gemini/antigravity-cli"]},
+  "connect": "launch",
+  "files": [
+    {
+      "path": "~/.gemini/antigravity-cli/birdie.env",
+      "format": "env",
+      "owned": true,
+      "fields": [
+        {"key": "GOOGLE_GEMINI_BASE_URL", "kind": "endpoint", "value": "{{endpoint}}"},
+        {"key": "GEMINI_API_KEY", "kind": "secret", "value": "{{apiKey}}"}
+      ]
+    },
+    {
+      "path": "~/.gemini/antigravity-cli/birdie-settings.json",
+      "format": "json",
+      "owned": true,
+      "fields": [
+        {"key": "modelProvider", "kind": "fixed", "value": "gemini"},
+        {"key": "model", "kind": "model", "value": "birdie/{{model}}"},
+        {"key": "customModelsConfig.customModels", "kind": "modelList", "shape": "map", "mapKey": "birdie/{{model.id}}",
+          "each": {"apiProvider": "API_PROVIDER_GOOGLE_GEMINI", "modelName": "{{model.id}}"}}
+      ]
+    }
+  ],
+  "launch": ["agy", "--settings", "{{file:1}}", "--model", "birdie/{{model}}"],
+  "notice": "none"
+}
