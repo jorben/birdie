@@ -157,7 +157,7 @@ var cases = []agentCase{
 		id: "codex", file: ".codex/config.toml", format: "toml",
 		before: "# my codex\nmodel = \"gpt-5.5\"\nmodel_reasoning_effort = \"high\"\napproval_policy = \"on-request\"\n\n[projects.\"/Users/u/work\"]\ntrust_level = \"trusted\"\n\n[mcp_servers.docs]\ncommand = \"npx\"\nargs = [\"-y\", \"docs-mcp\"]\n",
 		want: map[string]string{"model_provider": "birdie", "model": "up/fast", "model_providers.birdie.base_url": "{{url}}/v1",
-			"model_providers.birdie.wire_api": "responses", "model_providers.birdie.name": "birdie", "model_catalog_json": "{{home}}/.codex/birdie-models.json"},
+			"model_providers.birdie.wire_api": "responses", "model_providers.birdie.name": "birdie", "model_catalog_json": "{{codexcatalog}}"},
 		user:       map[string]string{"model_reasoning_effort": "high", "approval_policy": "on-request", "mcp_servers.docs.command": "npx"},
 		model:      "model",
 		modelValue: func(m string) string { return m },
@@ -182,7 +182,7 @@ var cases = []agentCase{
 
 func (c agentCase) expect(w *world, s string) string {
 	s = strings.ReplaceAll(s, "{{url}}", w.d.InferenceURL())
-	return strings.ReplaceAll(s, "{{home}}", filepath.ToSlash(w.env.Home))
+	return strings.ReplaceAll(s, "{{codexcatalog}}", filepath.Join(w.env.Home, ".codex", "birdie-models.json"))
 }
 
 // 每个 Agent：接入后配置里是该有的值、用户的键都在；换模型；期间没人动过时断开逐字节还原（包括文件原本
