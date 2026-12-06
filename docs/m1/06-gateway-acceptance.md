@@ -17,6 +17,15 @@
 | 按 `tz` 汇总（含 +05:30、+05:45）、汇总不扫文件 | `usage` 包的测试 | 通过 |
 | 真实 birdied 进程 + curl | 本机 Python 写的假 Chat 厂商；Anthropic 客户端两轮工具调用（封装的状态带回后变回 `reasoning_content`）、Responses 流式事件、Gemini JSON 数组流、`count_tokens` 估算、`/v1/models`、404 形状、按 `Asia/Kolkata` 汇总 | 通过；日志、账本、`providers.json` 里都没有 key |
 
+## 真实 Agent（2026-12-06，容器里）
+
+上游是 Codex 插件账号（`codex/gpt-6-luna`），做法见 `test/manual/agents/`：
+
+- **Claude Code → Responses 上游**（转换）：多轮工具调用，开着推理，通过。第一次跑时第 3 轮 400（reasoning 项的 `summary` 多了空字段），已修复，见 [08-acceptance.md](08-acceptance.md) §2。
+- **Codex CLI → Responses 上游**（原样转发）：读文件、改文件，通过；没有发 `previous_response_id`。
+
+下面四项里还缺“经只有 Chat 协议的 provider”的两项和 Gemini CLI。
+
 ## 还没验证的（需要真实厂商的 key 和真实的 Agent）
 
 计划 §7.4 的 G1–G3 验收要用真实的 Agent 走一遍。这台机器上没有装 Claude Code、Codex、Gemini CLI，也没有厂商的 key，所以这次没有做。步骤如下：

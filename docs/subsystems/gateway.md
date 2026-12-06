@@ -66,7 +66,7 @@ IR 只保留四种协议共有的部分：文本、图片（base64 或 URL）、
 | Gemini 的函数调用 | 没有 id 时生成；`functionResponse` 按名字排队、按顺序配对；`functionResponse.response` 写成 `{"output": …}` / `{"error": …}` |
 | Gemini 的工具 schema | 用 `parametersJsonSchema` 发，它接受完整的 JSON Schema |
 | Gemini 的用量 | `candidatesTokenCount` 不含推理，输出 = candidates + thoughts |
-| Responses 上游 | `store: false`；要推理时加 `reasoning.summary: auto` 和 `include: ["reasoning.encrypted_content"]` |
+| Responses 上游 | `store: false`；带回的 reasoning 项的 `summary` 只写 `type`、`text`（多余的字段会被拒绝）；要推理时加 `reasoning.summary: auto` 和 `include: ["reasoning.encrypted_content"]` |
 | `previous_response_id` | 只能原样转发到 Responses 上游；转到别的协议时返回 400，说明原因 |
 
 ## 推理状态的往返（§7.8）

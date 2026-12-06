@@ -6,7 +6,7 @@
 
 | # | 标准 | 状态 | 依据 |
 | --- | --- | --- | --- |
-| 1 | 手动配置 Agent 后能用：把网关地址和 API Key 写进 Claude Code、Codex 等 Agent 的配置，能正常对话，包括流式输出和工具调用 | **部分完成：缺真实 Agent 的验收** | 已经验证的：<br>• 协议转换矩阵：4 种客户端协议 × 4 种上游协议 × 流式/非流式，带推理和工具调用的两轮往返（`TestMatrix`）；<br>• e2e 全流程：真实的 `birdied` 进程，四种协议各发一次，查用量（`TestInferenceFullFlow`）；<br>• 真实上游：ChatGPT Codex 后端经插件，流式、非流式和跨协议的对话都成功（[07](07-codex-prototype.md)）。<br>还缺的：用真实的 Claude Code、Codex、Gemini CLI 走一遍。这台机器上没有安装这些 Agent，也没有厂商的 API Key，步骤见 [06-gateway-acceptance.md](06-gateway-acceptance.md) |
+| 1 | 手动配置 Agent 后能用：把网关地址和 API Key 写进 Claude Code、Codex 等 Agent 的配置，能正常对话，包括流式输出和工具调用 | **通过**（上游只有 Codex 插件账号） | 2026-12-06 在容器里实测（`test/manual/agents/`），上游是 Codex 插件账号的 `codex/gpt-6-luna`：<br>• **Claude Code 2.1.337**：多轮工具调用（写文件、发现没有 python 改用 node、改代码再运行），9 次请求全是 Anthropic → Responses 转换，全部 200，有推理 token，推理状态每轮带回，没有降级；<br>• **Codex CLI 0.174.0**：读文件、用 shell 改文件、再读，3 次请求原样转发，全部 200，没有发 `previous_response_id`。<br>第一次跑 Claude Code 时发现并修复了一个转换 bug（§2）。<br>没做的：Gemini CLI；Claude Code / Codex 经“只有 Chat 协议的 provider”（没有厂商 API Key）。计划 §7.4 G2、G3 的那几项还缺 |
 | 2 | 用 curl 加管理 header 能完成所有管理操作 | **通过** | `test/manual/curl-walkthrough.sh` 对真实的 `birdied` 跑了 42 项检查，覆盖管理 API v1 §8.2 的每一个接口：<br>• 包括 `409` 冲突、`401`，以及经路由组的一次推理请求；<br>• 插件授权的几个接口要真人在浏览器里登录，由 e2e（`TestPluginHost`）和 W12 的真实授权覆盖。<br>`/settings` 是 W13 补上的 |
 | 3 | `birdie-build` 能编进 Codex 插件原型，并完成一次新授权和一次对话 | **通过** | [07-codex-prototype.md](07-codex-prototype.md) §1：浏览器授权（paste）成功；设备码因为账号没有开启设备代码登录，没有走通 |
 | 4 | 桌面端技术验证（W14）有明确结论 | **通过**（有手动项待补） | [02-desktop-spike.md](02-desktop-spike.md)：保留 D5。系统输入法、Windows / Linux 的托盘和真实窗口还要人工检查 |
@@ -37,16 +37,17 @@ W13 做了什么：
 - **e2e 全流程**（计划 §10）：`TestInferenceFullFlow` 用真实进程走完“生成管理 header → 添加 provider → 签发 key → 四种协议各发一次 → 查用量”，并验证 SIGTERM 时进行中的推理流正常结束。把优雅退出故意改坏后，这个测试会报错。
 - **curl 走查脚本**：`test/manual/curl-walkthrough.sh`。
 - **文档**：子系统文档的索引、本文；LESSONS 待办的 8 条全部标为已落实。
+- **真实 Agent 验收时修的 bug**：Responses 上游的 reasoning 项带回时，`summary` 多出空的 `refusal`、`image_url`，ChatGPT 后端按未知参数拒绝（Claude Code 第 3 轮起 400）。改为只写 `type`、`text`；矩阵测试的假上游现在也拒绝 reasoning 项里的未知字段，旧代码会在第二轮报错。
 - **`THIRD_PARTY_NOTICES`**：已经覆盖 magpie 移植的包和 models.dev 快照，没有新增的第三方代码。主 module 仍然没有第三方依赖。
 
 ## 3. 还要人工完成的
 
 | 事项 | 需要什么 | 步骤 |
 | --- | --- | --- |
-| 真实 Agent 验收（完成标准第 1 条） | Claude Code、Codex、Gemini CLI，以及至少一个厂商的 API Key；或者用 Codex 插件账号作上游 | [06-gateway-acceptance.md](06-gateway-acceptance.md) 的四项 |
+| G2、G3 剩下的验收 | 一个只有 Chat 协议的厂商的 API Key（如 DeepSeek）；Gemini CLI | [06-gateway-acceptance.md](06-gateway-acceptance.md)，容器做法见 `test/manual/agents/` |
 | W14 的手动项 | 三个平台的真机 | [02-desktop-spike.md](02-desktop-spike.md) |
 | Codex：Team 账号的 `Subject`、设备码的完整流程、真实厂商上的刷新 | Team 账号；在账号的安全设置里开启设备代码登录 | [07](07-codex-prototype.md) §1 |
-| 退出验收时新建的 ChatGPT 会话 | ChatGPT 的安全设置 | — |
+| 退出验收时新建的 ChatGPT 会话（W12 一次、真实 Agent 验收一次） | ChatGPT 的安全设置 | — |
 
 ## 4. 已知的限制（带进 M2 / M3）
 
