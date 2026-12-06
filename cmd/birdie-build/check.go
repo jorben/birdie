@@ -121,7 +121,7 @@ func checkPluginAPI(dir string, plugins []pluginSpec) error {
 	if err != nil {
 		return err
 	}
-	mods, err := listModules(dir)
+	mods, err := listModules(dir, mainModule)
 	if err != nil {
 		return err
 	}

@@ -23,7 +23,7 @@ birdie-build --birdie v0.4.0 \
 ## 做了什么
 
 1. 在临时目录写 `go.mod`（`module birdie.build/birdied`）和只 import 插件、调用 `birdied.Main()` 的 `main.go`。
-2. `--birdie` 是本地路径时，主 module 和 `pkg/plugin` **都** `replace` 到本地（§9.4 的本地联调）；`module=<路径>` 形式的插件也 `replace`。其余的用 `go get` 解析版本，再 `go mod tidy`。子进程一律 `GOWORK=off`，不受调用者的 `go.work` 影响。
+2. `--birdie` 是本地路径时，主 module 和 `pkg/plugin` **都** `replace` 到本地（§9.4 的本地联调）；`module=<路径>` 形式的插件也 `replace`。其余的用 `go get` 解析版本，再 `go mod tidy`。子进程一律 `GOWORK=off`，不受调用者的 `go.work` 影响。之后只对主 module 和各插件 `go list -m` 取选中的版本，不列 `all`：主 module 从 M2 起 require 了只给桌面端用的第三方模块（MyGo 等），列 `all` 要下载它们的元数据，而 `birdied` 一个都不链接。
 3. 构建前检查（见下）。
 4. 列出插件（解析后的模块和版本）和风险说明，要求确认（D25）。终端里输入 `yes`；非交互（stdin 不是终端，或是 `/dev/null`）时必须有 `--accept-community-plugins=yes`，否则失败，什么都不构建。
 5. `go build -trimpath`。没有 `--with` 时直接编主仓库的 `cmd/birdied`：二进制和官方的纯净版一样，`GET /info` 报 `build: official`。

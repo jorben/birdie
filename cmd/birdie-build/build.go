@@ -213,7 +213,11 @@ func build(o options) error {
 		return err
 	}
 
-	mods, err := listModules(work)
+	listed := []string{mainModule}
+	for _, p := range o.plugins {
+		listed = append(listed, p.Module)
+	}
+	mods, err := listModules(work, listed...)
 	if err != nil {
 		return err
 	}
@@ -288,8 +292,11 @@ type module struct {
 	Main    bool
 }
 
-func listModules(dir string) (map[string]module, error) {
-	b, err := goCmd(dir, "list", "-m", "-json", "all")
+// listModules 列出 dir 的构建里这几个模块（主 module 和插件）选中的版本。只列用得到的，不列 all：
+// all 包括主 module 里只给桌面端用的第三方模块（MyGo 等），列它们要下载这些模块的元数据，
+// 而 birdied 一个都不链接（docs/m2/01-plan.md §3）。
+func listModules(dir string, paths ...string) (map[string]module, error) {
+	b, err := goCmd(dir, append([]string{"list", "-m", "-json"}, paths...)...)
 	if err != nil {
 		return nil, err
 	}
