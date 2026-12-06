@@ -1,26 +1,16 @@
-// Command birdie-desktop 是 birdie 的桌面端（docs/m2/01-plan.md）。
+// Command birdie-desktop 是 birdie 的桌面端（docs/m2/01-plan.md）。启动逻辑在 internal/desktop/app。
 //
-// 骨架阶段（W0）只打开一个窗口显示首页；应用名、正式版和 dev 构建的区分、托盘等在 W1 加入
-// （internal/desktop/app）。
+//	go run ./cmd/birdie-desktop      以 dev 构建的身份运行（birdie Dev，数据和正式版分开，D33）
+//	go tool mygo dev                 同上，改了代码自动重启
+//	go tool mygo build               正式版的安装包（W11）
 package main
 
 import (
-	"log"
+	"os"
 
-	"github.com/egoist/mygo"
-
-	"github.com/jorben/birdie/internal/desktop/pages"
-	dui "github.com/jorben/birdie/internal/desktop/ui"
+	"github.com/jorben/birdie/internal/desktop/app"
 )
 
 func main() {
-	if !mygo.App.RequestSingleInstanceLock() {
-		return
-	}
-	mygo.App.WhenReady(func() {
-		dui.MainWindow("birdie", pages.Home)
-	})
-	if err := mygo.App.Run(); err != nil {
-		log.Fatal(err)
-	}
+	os.Exit(app.Run())
 }

@@ -110,7 +110,7 @@ birdie/
 - 桌面端是一个 MyGo 进程。界面在主线程绘制；连接 Daemon、读写 Agent 配置、运行子进程都在后台 goroutine 里做，结果用 `mygo.RunOnMain` 写回状态，再 `Invalidate`（W14 发现第 5 条）。
 - 每个页面的数据来自内存里的状态：页面打开时拉一次，之后由 SSE 事件增量更新（`config.changed` 时重新拉对应的资源，`route`、`usage` 直接追加）。收到 `resync` 时重新拉全部数据。
 - **窗口总能找回来**：单实例锁之外，第二次启动（`OnSecondInstance`）要把已有的窗口带到前面。有托盘时关闭窗口只是隐藏（§11 第 9 条），但 GNOME 默认不显示托盘图标，`NewTray` 成功不代表用户看得见：Linux 上检测不到托盘宿主（StatusNotifierWatcher）时，关闭窗口就是退出。
-- W14 观察到窗口不在前台时，后台的更新要过几秒才显示出来。W1 先专门验证 SSE 推送到界面刷新的延迟，不达标就先查清原因，再往下做页面。
+- W14 观察到窗口不在前台时，后台的更新要过几秒才显示出来。W1 先专门验证 SSE 推送到界面刷新的延迟，不达标就先查清原因，再往下做页面。（W1 已测：macOS 上从写请求到界面这一帧合计约 12 毫秒，其中界面一侧不到 1 毫秒，窗口不在前台、闲置 40 秒后也一样，没有复现；数据见 [../subsystems/desktop-shell.md](../subsystems/desktop-shell.md)。）
 
 ### 4.2 `desktop/ui` 封装层
 
@@ -145,7 +145,7 @@ birdie/
 | `agents/stash.json`（0600） | 每个 Agent 接入前的配置：被改的键的原值，加整份文件的快照（§7.1）。**里面可能有用户自己的密钥**，例如接入前写在 `ANTHROPIC_AUTH_TOKEN` 里的厂商 key |
 | `agents/applied.json`（0600） | 每个 Agent 被写入的值，用于检测漂移；密钥字段只存哈希。同时记录目标实例 id、写入时的推理地址、签发的 key 的 id |
 | `agents/*.agent.json` | 用户放进来的 Agent 声明，以及它们的确认记录（§7.2） |
-| `prefs.json` | 界面偏好：主题、语言、上次打开的页面、托盘行为、是否接收预发布版本 |
+| `prefs.json` | 界面偏好：主题、上次打开的页面、托盘行为、是否接收预发布版本。语言由 `mygo.App.SetLocale` 自己记住（W1） |
 | `bin/birdied` | 本地 Daemon 实际运行的二进制，和升级前的那一份 `birdied.prev`（§5.1、§5.5） |
 | `logs/desktop.log` | 桌面端日志 |
 
@@ -487,6 +487,16 @@ M2 只有本地实例，是 architecture.md §3.1 完整流程的子集：
   - **新的依赖规则**：桌面端的规则从 `internal/desktop` 扩大到 `cmd/birdie-desktop` 和 `test/desktop`；`cmd/birdied` 和 `pkg/birdied` 不能依赖任何第三方模块（取代原来只禁 MyGo、Onevra 的那条，`pkg/birdied` 是自定义构建的入口，所以也在内）；只有 `desktop/ui` 能直接 import Onevra（看直接的 import，页面经 `desktop/ui` 间接用到不算）；`pkg/edit` 只依赖标准库、`internal/x` 和登记过的解析库；`pkg/agentdecl` 只依赖标准库；`internal/desktop/locales` 只被桌面端引用。每条都有构造依赖图的用例；在真实代码上故意让页面直接 import Onevra、让 `pkg/birdied` 链接 MyGo、让 `internal/daemon/api` 引用文案，三处都被报出来。
   - **CI**：没有单独的桌面端 job。`test` 的三个平台本来就跑 `go test -race ./...`，桌面端的测试在里面；Linux 上先装 GTK 3 和 `fonts-noto-cjk`，页面测试的截图作为产物 `desktop-shots-<os>` 上传。`cross-build` 的 6 个目标加上 `cmd/birdie-desktop`，并用 `go version -m` 检查编出来的 `birdied` 除了 `pkg/plugin` 没有别的依赖。开了模块缓存。`spike-desktop.yml` 按计划在 W1 删掉原型时一起删。
   - **两处顺带的修正**：引入第三方依赖后，`go.work` 下要加载完整的模块图，而 `test/fakeplugin` require 的主 module `v0.0.0` 并不存在（以前就加载不了，只是没触发过），所以 fakeplugin 的 `go.mod` 只对 `v0.0.0` replace 到本地。`birdie-build` 原来 `go list -m -json all`，现在要下载桌面端那些模块的元数据，离线测试会失败；改成只列主 module 和插件（[../subsystems/build.md](../subsystems/build.md)）。
+- W1 已于 2026-12-07 完成，设计和测试写在 [../subsystems/desktop-shell.md](../subsystems/desktop-shell.md)。验收各项：中英文切换、浅色深色、1x 和 2x 截图（`internal/desktop/pages`，CI 产物）；后台更新到界面刷新的延迟有测量结果（macOS 真实窗口，合计约 12 毫秒，界面一侧不到 1 毫秒，§4.1）；dev 构建和正式版的单实例锁（子进程跑真实的锁）、数据目录（`internal/x/appdirs` 的测试，以及 macOS 上两种身份同时运行）互不影响；数据目录不落在 Daemon 的数据目录里（同一条测试，三个平台）；窗口隐藏后再启动一次能把它带回来（macOS 真实窗口，`mygo-automation`）。实现时的取舍：
+  - **`mygo` CLI 用 go.mod 的 `tool` 指令**锁在和库相同的 v0.11.1（`go tool mygo …`），照 litemd 的做法，不要求另装。它带进 go.mod 的模块只是工具的依赖，不链接进任何二进制，不登记在 `thirdParty`。
+  - **`resources/` 和应用图标放到 W11**：目录里要放的是各平台的 `birdied` 和图标，W1 没有东西可放。托盘先用一个画出来的模板图标。
+  - **目录规则合到 `internal/x/appdirs`**：Daemon 的 `config.DefaultDataDir` 和桌面端的目录都由它算，“桌面端的目录不落进 Daemon 的数据目录”这条测试才能两边一起看；行为和原来的 `DefaultDataDir` 一致。
+  - **语言不存 `prefs.json`**：`mygo.App.SetLocale` 自己记住选择（§4.3 的表已改）。
+  - **兜底字体**是 Noto Sans SC 的子集：GB 2312 一级汉字加文案里的字，约 800 KB，只在 Linux 上 `fc-list :lang=zh` 没有结果时注册。只放文案里的字会小得多，但用户自己输入的中文（provider 名、路由组名）就成了空白。CI 的 Linux job 在安装 `fonts-noto-cjk` 之前跑一条测试，确认这时中文确实画得出来；故意不注册时这条测试报“画出 0 个像素”。
+  - **Linux 上托盘宿主的检测**调用 `gdbus` 或 `dbus-send`，问不出结果就按没有托盘处理（关闭即退出）：MyGo 的检测不公开，为此引入 D-Bus 库不值得。
+  - **设置页先做桌面端自己的部分**（主题、语言、版本），其余页面是占位，等 W5、W6、W9。
+  - **`spike/desktop/` 和 `spike-desktop.yml` 已删**，代码留在提交 `652c774`。CI 的 Linux job 加了 `mygo i18n check`、`mygo generate` 后检查 `catalog_gen.go` 没有变化、`mygo vet`（用 Node.js 24 读 `mygo.config.ts`）。
+  - **从右到左**：`ui.Tester` 的 `SetDirection` 没有镜像这个布局，`ar-XB` 只在真实窗口里看过（是镜像的）；`en-XA` 在测试里检查每一页的文字都经过文案函数。
 
 **自用节点**：W0–W5、W7、W8 里的 Claude Code 和 Codex，再加 W9 的 Agents 页。到这里就能用桌面端装好本地 Daemon、添加 provider、把自己的 Agent 接上去日常使用，之后的工作在真实使用中验证。自己用的是带 Codex 插件的自定义构建时，插件的确认和账号授权在 M2 里还没有界面，仍然用 `birdied plugins confirm` 和 curl。
 

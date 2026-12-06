@@ -15,7 +15,8 @@ M1（Daemon）各部分的实际设计，和 [M1 计划](../m1/01-plan.md) 不�
 | [settings.md](settings.md) | 实例级设置 | `internal/daemon/settings` |
 | [plugins.md](plugins.md) | `pkg/plugin` v0 接口和插件宿主 | `pkg/plugin`、`internal/daemon/account` |
 | [build.md](build.md) | `birdie-build` 和发版检查 | `cmd/birdie-build` |
+| [desktop-shell.md](desktop-shell.md) | 桌面端外壳：正式版和 dev 构建、目录、单实例、托盘、`desktop/ui`、文案、兜底字体、界面刷新的延迟 | `internal/desktop/app`、`ui`、`pages`、`locales`、`internal/x/appdirs` |
 
 测试的分布见 [M1 计划](../m1/01-plan.md) §10；M1 的验收结果见 [../m1/08-acceptance.md](../m1/08-acceptance.md)。
 
-桌面端（M2）的各部分还没有实现，计划见 [M2 计划](../m2/01-plan.md)。
+桌面端（M2）按 [M2 计划](../m2/01-plan.md) 逐个工作包实现，做完的部分写在上表里（从 `desktop-shell.md` 起）。

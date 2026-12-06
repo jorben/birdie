@@ -1,6 +1,6 @@
 # W14 桌面端技术验证：结论
 
-> 日期：2026-12-06。原型在 [`spike/desktop/`](../../spike/desktop/README.md)，CI 在 `.github/workflows/spike-desktop.yml`。版本：MyGo `v0.11.1`、Onevra `source/v0.2026.19`、Go `1.27.3`。
+> 日期：2026-12-06。原型在 `spike/desktop/`，CI 在 `.github/workflows/spike-desktop.yml`；两者都在 M2 的 W1 删除，代码留在提交 `652c774` 里（`git show 652c774:spike/desktop/README.md`），用户级服务的三种实现是 W4 的参照。版本：MyGo `v0.11.1`、Onevra `source/v0.2026.19`、Go `1.27.3`。
 > 对应计划 §11 的 W14：macOS、Windows、Linux 各跑一遍，渲染、中文输入法、高 DPI、钥匙串、托盘、服务安装每一项都要有明确结论。
 
 ## 结论
