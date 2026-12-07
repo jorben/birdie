@@ -38,7 +38,7 @@ MyGo 的安装程序装新版本时不运行旧版本的卸载程序（和 elect
 
 **macOS 签名**照 litemd：`APPLE_CERTIFICATE` 导进临时钥匙串，签名身份按 `APPLE_TEAM_ID` 从证书里读，`notarytool store-credentials` 存公证凭据，再把 `MACOS_SIGNING_IDENTITY`、`NOTARY_KEYCHAIN` 写进环境给 `mygo.config.ts` 读，跑完删掉钥匙串。五个 Apple secret 都没有时，**预发布版**的 macOS 包是 ad hoc 签名、不公证，Release 说明里写明用 `curl` 下载更新归档解压到 `~/Applications`（`curl` 不加隔离标记，能直接打开），或者给浏览器下载的磁盘映像去掉隔离标记。不能写 `install.sh`：它在 macOS 上只装 latest、不接受归档，而预发布版不是 latest；**正式版**直接失败；只有一部分时失败。
 
-**试运行**：手动运行 workflow、tag 留空，用当前分支按 `0.0.0-dryrun.<序号>` 构建三个平台（也写更新清单），安装包作为这次运行的产物，不建 Release、不签名。改了 workflow 或打包配置后，打 tag 之前先试运行一次。
+**试运行**：手动运行 workflow、tag 留空，用当前分支按 `0.0.0-dryrun.<序号>` 构建三个平台（也写更新清单），安装包作为这次运行的产物，不建 Release，默认不签名。勾上 `sign` 时 macOS 照发版那样导入证书、签名并公证——打 tag 之前验证签名配置用这个，勾了却没有 secret 直接失败。改了 workflow 或打包配置后，打 tag 之前先试运行一次。
 
 **M1 的 `release check`**（[build.md](build.md)）在同一次推送的 CI 里照常运行。
 
@@ -72,3 +72,7 @@ MyGo 的安装程序装新版本时不运行旧版本的卸载程序（和 elect
 | Windows amd64 | CI runner，`update-check.yml`（手动运行，`from`、`to` 两个版本） | 不动 | 换成 `rc.2`，再启动是 `rc.2` |
 
 Windows 第一次没有更新、也没有记下 `lastCheck`：打开预发布版本后，MyGo 查的是 GitHub API（不带 token，每个 IP 每小时 60 次），runner 共用的出口 IP 额度用完了。`update-check.yml` 现在先打印剩余额度（第二次运行时剩 9 次，更新成功）。用户的应用每天查一次，碰到额度用完的可能很小，碰到时这次检查失败，下次照常。
+
+## macOS 签名和公证（2026-12-07）
+
+用户加上五个 `APPLE_*` secret 之后，手动运行 workflow、tag 留空并勾上 `sign`（`0.0.0-dryrun.4`）：证书导进临时钥匙串，签名身份按 `APPLE_TEAM_ID` 从证书里读出来，`darwin/arm64` 和 `darwin/amd64` 的 `birdie.app` 和 `.dmg` 四件都公证成功（每件 20–25 秒），`codesign --verify --deep --strict` 和 `xcrun stapler validate` 对两个 `.app` 都是 `valid on disk`、`satisfies its Designated Requirement`，跑完临时钥匙串删掉。`v0.2.0-rc.1`、`rc.2` 发在加 secret 之前，仍是 ad hoc 签名；正式版 `v0.2.0` 会走这条路径。

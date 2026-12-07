@@ -12,7 +12,7 @@
 | 4 | 本地 Daemon 的生命周期：安装、端口被占时另选、升级（等没有进行中的请求）、卸载（先还原 Agent）、dev 和正式版并存，三个平台 | **通过**（实机复核在 W12） | `daemonctl` 的真实服务测试在三个平台的 CI 上装真的 launchd / systemd `--user` / 任务计划服务（`TestLocalLifecycle`、`TestTwoServicesSideBySide`）；端口另选、升级回滚、`ErrBusy` 有单测；卸载先还原 Agent 由 `TestUninstallCleanup` 和真实窗口验证；Windows 安装包静默安装、卸载时 `--uninstall-cleanup` 删掉桌面端数据由 CI 的 `installer (windows)` 验证；macOS 上 dev 和正式版的服务、端口、数据目录、钥匙串条目各自独立 |
 | 5 | Windows、Linux 实机检查（输入法、托盘、真实窗口、Linux 钥匙串、中文字体） | **阻塞：需要用户的机器** | 见 §3。能在没有实机时做的已经做了：Linux 没有中文字体时的兜底字体（CI 的 `TestCJKFallbackRenders`、容器）、没有托盘宿主时关闭即退出（容器里实测）、两个平台的页面截图（CI 产物 `desktop-shots-*`） |
 | 6 | Agent 可以用声明扩展：内置 Agent 完全由声明表达；第三方声明放进用户目录、确认后能接入、换模型、断开；越界、冲突的声明被拒绝 | **通过** | 四个内置 Agent 都完全由声明表达（Codex 的模型目录用生成器）；`TestWizardAndAgents` 里用户目录的声明确认前不出现、确认后能接入；`agentdecl` 的测试覆盖路径越界、禁区、id 和文件冲突（[agents.md](../subsystems/agents.md)） |
-| 7 | 发布：三个平台的安装包和自动更新都可用；`apiVersion` 仍是 `0.x` | **部分通过：macOS 公证阻塞（没有 Apple secret）** | `v0.2.0-rc.1`、`rc.2` 由 `release.yml` 发布（[release.md](../subsystems/release.md)）；安装和启动：macOS（ad hoc）、Linux（`install.sh` 和 `deb`，容器）、Windows（CI runner）；自动更新见 §2 的 W11。`apiVersion` 是 `0.3` |
+| 7 | 发布：三个平台的安装包和自动更新都可用；`apiVersion` 仍是 `0.x` | **通过** | `v0.2.0-rc.1`、`rc.2` 由 `release.yml` 发布（[release.md](../subsystems/release.md)）；安装和启动：macOS（当时是 ad hoc）、Linux（`install.sh` 和 `deb`，容器）、Windows（CI runner）；自动更新见 §2 的 W11。用户加上五个 `APPLE_*` secret 后，带 `sign` 的试运行用 Developer ID 签名并公证了两个架构的 `.app` 和 `.dmg`，`stapler validate` 通过（§2 的 W11）。`apiVersion` 是 `0.3` |
 
 ## 2. 工作包
 
@@ -28,9 +28,9 @@
 | W8 | 4 个 Agent | 完成；容器里真实 Agent 验收 | [agents.md](../subsystems/agents.md) |
 | W9 | Agents 页与首次运行向导 | 完成 | [pages.md](../subsystems/pages.md) |
 | W10 | 卸载与桌面集成收尾 | 完成 | [desktop-shell.md](../subsystems/desktop-shell.md) |
-| W11 | 打包与发布 | 完成，macOS 公证阻塞 | [release.md](../subsystems/release.md)；自动更新见下 |
+| W11 | 打包与发布 | 完成 | [release.md](../subsystems/release.md)；自动更新和 macOS 签名见下 |
 | W12 | 实机检查与真实 Agent 验收 | **阻塞**：需要用户的 Windows、Linux 机器 | §3 |
-| W13 | 收尾 | 完成，正式版 `v0.2.0` 等 W12 和 Apple secret | 本文 |
+| W13 | 收尾 | 完成，正式版 `v0.2.0` 等 W12 | 本文 |
 
 **W11 的自动更新**：`rc.1` 装好后打开自动下载（MyGo 更新插件的 `updater.json`），先关着“接收预发布版本”运行，再打开它运行。三个平台结果一样：关着时不动（预发布版不是 latest，没有可更新的）；打开后检查、下载、换上 `rc.2`，再启动就是 `version=0.2.0-rc.2 dev=false`，包里的 `birdied` 也是 `v0.2.0-rc.2`。macOS 在本机（`~/Applications`，换包在应用退出后，换完签名校验通过），Linux 在容器里（`install.sh` 装的 `~/.local/birdie.app`），Windows 在 CI runner 上（`.github/workflows/update-check.yml`，手动运行，安装包装的 `%LOCALAPPDATA%\Programs\birdie`）。Windows 第一次没更新：打开预发布版本后 MyGo 不带 token 调 GitHub API（每个 IP 每小时 60 次），runner 共用的出口 IP 用完了额度；第二次时还剩 9 次，更新成功。用户的应用每天只查一次，碰到的可能很小，碰到时下次检查照常
 
@@ -45,7 +45,7 @@
 | 非管理员账户上安装；登录后本地 Daemon 自动启动且没有控制台窗口；Defender 不拦截 | Windows | 待做；CI runner 上静默安装和卸载通过（runner 是管理员账户） |
 | GNOME 上没有托盘时关闭窗口的行为 | Linux | 待做（容器里的行为是关闭即退出） |
 | 三个平台用真实 Agent 走完 §1.1 第 1、2 条 | 三个平台 | macOS 走过（§1 第 1 行）；Windows、Linux 待做 |
-| 用 Apple 证书签名并公证的 macOS 安装包 | macOS | 阻塞：仓库里没有 `APPLE_*` secret（[release.md](../subsystems/release.md)） |
+| 用 Apple 证书签名并公证的 macOS 安装包 | macOS | **通过**（2026-12-07，用户加上五个 `APPLE_*` secret 之后；见 §2 的 W11） |
 
 ## 4. 交给 M3：管理 API 定 `1.0` 之前的清单
 
@@ -68,7 +68,7 @@
 ## 5. 无人值守期间的决定和遗留
 
 - **更新签名密钥**：W11 生成了 Ed25519 密钥对，私钥放进了仓库 secret `MYGO_UPDATER_PRIVATE_KEY`，本机副本在 `~/Library/Application Support/mygo/update-keys/birdie/`。**需要用户另存一份到密码管理器**：私钥丢了，已装的应用就再也收不到更新。
-- **macOS 签名**：没有 Apple secret 时预发布版出 ad hoc 签名的包（说明里附安装方法），正式版直接失败。加上五个 `APPLE_*` secret 后重跑即可。
+- **macOS 签名**：没有 Apple secret 时预发布版出 ad hoc 签名的包（说明里附安装方法），正式版直接失败。用户于 2026-12-07 加上了五个 `APPLE_*` secret，带 `sign` 的试运行验证通过；`rc.1`、`rc.2` 仍是 ad hoc 签名的（发在加 secret 之前），正式版 `v0.2.0` 会是签名并公证的。
 - **误提交的二进制**：W7 的提交（`252333e`）把本地编的 `birdie-desktop`（19 MB）提交进了仓库，`54e95d7` 删掉并加进 `.gitignore`。没有改写历史（`master` 是公开的），仓库历史里留着这 19 MB。
 - **本机装了 `makensis`**（Homebrew），本地打 Windows 安装包用。
-- **正式版 `v0.2.0`**：等 W12 的实机检查和 Apple secret，之后 `gh release edit` 转正或推 `v0.2.0`。
+- **正式版 `v0.2.0`**：只等 W12 的实机检查（Apple secret 已就绪），之后推 `v0.2.0`，验证后 `gh release edit v0.2.0 --prerelease=false --latest` 转正。
