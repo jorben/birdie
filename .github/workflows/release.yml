@@ -10,7 +10,8 @@
 #   gh release edit vX.Y.Z --prerelease=false --latest
 #
 # 手动运行（workflow_dispatch）：tag 留空是试运行，用当前分支按 0.0.0-dryrun.<序号> 构建三个平台，安装包作为
-# 这次运行的产物，不建 Release、不签名；填一个已有的 tag 是重新发布它（只改草稿，已发布的不动）。
+# 这次运行的产物，不建 Release、默认不签名（勾选 sign 时 macOS 用 Apple secret 签名并公证，打 tag 之前
+# 先验证签名配置）；填一个已有的 tag 是重新发布它（只改草稿，已发布的不动）。
 # 中途失败时 "Re-run failed jobs" 重跑失败的平台即可，会覆盖草稿里的同名文件。
 #
 # 仓库 secrets：
@@ -33,6 +34,10 @@ on:
         description: "An existing tag to release again (e.g. v0.2.0-rc.1); empty for a dry run of this branch"
         required: false
         default: ""
+      sign:
+        description: "Dry run only: sign and notarize the macOS apps with the Apple secrets (checks the signing setup without a tag)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write # 草稿 Release、上传与发布
@@ -141,6 +146,7 @@ jobs:
       BIRDIE_VERSION: ${{ needs.prepare.outputs.version }}
       TAG: ${{ needs.prepare.outputs.tag }}
       DRY_RUN: ${{ needs.prepare.outputs.dry_run }}
+      SIGN: ${{ inputs.sign }}
       PLATFORM: ${{ matrix.platform }}
     steps:
       - uses: actions/checkout@v5
@@ -181,7 +187,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y -qq nsis >/dev/null
       - name: import the certificate and the notary credentials
-        if: runner.os == 'macOS' && env.DRY_RUN == 'false'
+        if: runner.os == 'macOS' && (env.DRY_RUN == 'false' || env.SIGN == 'true')
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
@@ -194,6 +200,9 @@ jobs:
           for v in "$APPLE_CERTIFICATE" "$APPLE_CERTIFICATE_PASSWORD" "$APPLE_ID" "$APPLE_TEAM_ID" "$APPLE_APP_SPECIFIC_PASSWORD"; do
             if [ -n "$v" ]; then have=$((have + 1)); fi
           done
+          if [ "$have" -eq 0 ] && [ "$DRY_RUN" = true ]; then
+            echo "::error::sign was asked for, but no Apple signing secret is set"; exit 1
+          fi
           if [ "$have" -eq 0 ]; then
             case "$BIRDIE_VERSION" in
               *-*) echo "::warning::no Apple signing secrets: the macOS apps of this prerelease are signed ad hoc and not notarized"
